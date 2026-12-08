@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS-Survivor
 // @namespace    lss-survivor
-// @version      3.0.0
+// @version      3.0.2
 // @description  Zusatzskript für leitstellenspiel.de: Alarmierung, Verband-First-Responder, Sprechwünsche, Belohnungen, Einkauf und Realbau (echte Wachen aus OpenStreetMap)
 // @author       LSS-Survivor
 // @homepageURL  https://github.com/LSS-Survivor/lss-survivor
@@ -34,14 +34,14 @@
   window.__LSSBOT_LOADED = true;
 
   const REQ = {"firetrucks":[0,1,6,7,8,9,17,18,19,20,21,22,23,24,25,26,30,37,87,88,89,90,107,163,166,187,188],"water_damage_pump":[0,1,6,7,8,9,17,18,19,20,21,22,23,24,25,26,30,37,87,88,89,90,107,163,166,187,188],"platform_trucks":[2],"battalion_chief_vehicles":[3,34,78,128,129],"mobile_command_vehicles":[34,78,129],"heavy_rescue_vehicles":[4,30,47,90,162,163],"oneof_fire_engine_or_rescue":[0,1,4,6,7,8,9,17,18,19,20,21,22,23,24,25,26,30,37,47,87,88,89,90,107,162,163,166,187,188],"oneof_fire_engine_or_rescue_or_oil_equipment":[0,1,4,6,7,8,9,10,17,18,19,20,21,22,23,24,25,26,30,37,47,49,87,88,89,90,107,162,163,166,187,188],"mobile_air_vehicles":[5,48],"water_tankers":[11,13,14,15,16,62,143],"gwoil":[10,49],"gwmess":[12],"hazmat_vehicles":[27,77],"hazmat_dekon":[53,54],"height_rescue_units":[33,158],"fwk":[57],"ventilation":[114,115,116],"drone":[125,126,127,128,129],"railway_fire":[162,163,164],"brush_truck":[187,188],"wildfire_equipment":[190,191,192],"water_carrier":[117,120,121,189],"arff":[75],"rettungstreppe":[76],"gw_werkfeuerwehr":[83],"ulf":[84],"teleskopmast":[85],"turboloescher":[86],"energy_supply":[110,111,175,179],"energy_supply_2":[112,113,180],"animal_rescue":[185,186],"care_equipment":[130,133,139,142],"care_helpers":[131,130],"food_helpers":[140,138],"ambulances":[28,73,74],"gw_san":[60],"seg_elw":[59],"rescue_dog_units":[91,92],"lift":[156,157],"boats":[66,67,68,70,71],"diver_units":[63,69],"water_rescue":[64],"coastal_helicopter":[161],"coastal_boat_large":[159],"oneof_coastal_rescue_boat_or_boat_large":[159,160],"police_cars":[32,103],"police_service_group_leader":[103],"oneof_police_patrol_or_motorcycle":[32,103,95],"oneof_police_patrol_or_civil_patrol":[32,103,98],"oneof_police_patrol_or_civil_patrol_or_motorcycle":[32,103,95,98],"civil_patrolcar":[98],"police_motorcycle":[95],"highway_police":[184],"k9":[94],"police_speaker":[165],"police_horse":[134,135,136],"police_helicopters":[61,156],"helicopter_bucket":[96],"grukw":[50],"lebefkw":[35],"gefkw":[52],"fukw":[51],"wasserwerfer":[72],"sek":[79,80],"mek":[81,82],"thw_gkw":[39],"thw_mtwtz":[40],"thw_mzkw":[41],"thw_lkw":[42],"thw_brmg_r":[43],"thw_dle":[44],"heavy_rescue":[109],"pump":[101,102],"thw_command":[144],"thw_command_2":[145],"thw_command_3":[147],"thw_command_4":[148],"thw_command_trailer":[146],"thw_bridge_construction_equipment":[181],"thw_bridge_construction_crane":[182],"thw_bridge_construction_trailer":[183],"disaster_response_technology_equipment":[171],"disaster_response_technology_crew":[173],"disaster_response_technology_trailer":[174],"mountain":[149,150],"mountain_equipment":[149,150],"mountain_command":[151],"mountain_atv":[152],"mountain_snow":[154],"mountain_height_rescue":[158,155]};
-  const PATIENT_VEH = {"nef":[29,74,149,31,157],"rth":[31,157],"ktw":[38,58],"itw":[97],"lna":[55],"orgl":[56]};
+  const PATIENT_VEH = {"nef":[29,74,149,31,157,193],"rth":[31,157,193],"ktw":[38,58],"itw":[97,193],"lna":[55],"orgl":[56]};
   const CAPTIONS = {"seenotrettung":"oneof_coastal_rescue_boat_or_boat_large","löschfahrzeug":"firetrucks","löschfahrzeuge":"firetrucks","lf":"firetrucks","feuerlöschpumpe":"water_damage_pump","feuerlöschpumpen":"water_damage_pump","tragehilfe":"firetrucks","drehleiter":"platform_trucks","drehleitern":"platform_trucks","dlk 23":"platform_trucks","elw 1":"battalion_chief_vehicles","einsatzleitwagen 1":"battalion_chief_vehicles","elw 2":"mobile_command_vehicles","einsatzleitwagen 2":"mobile_command_vehicles","einsatzleiter 1":"battalion_chief_vehicles","einsatzleiter 2":"mobile_command_vehicles","funkstreifenwagen oder polizeimotorrad":"oneof_police_patrol_or_motorcycle","funkstreifenwagen oder polizeimotorräder":"oneof_police_patrol_or_motorcycle","funkstreifenwagen oder zivilstreifenwagen":"oneof_police_patrol_or_civil_patrol","rüstwagen":"heavy_rescue_vehicles","rüstwagen oder hlf":"heavy_rescue_vehicles","rw":"heavy_rescue_vehicles","löschfahrzeug oder rüstwagen":"oneof_fire_engine_or_rescue","löschfahrzeuge oder rüstwagen":"oneof_fire_engine_or_rescue","gw-a":"mobile_air_vehicles","gw-atemschutz":"mobile_air_vehicles","schlauchwagen":"water_tankers","sw 2000":"water_tankers","sw 1000":"water_tankers","gw-l2 wasser":"water_tankers","gw-l2-wasser":"water_tankers","gw-öl":"gwoil","gw-mess":"gwmess","gw-messtechnik":"gwmess","gw-gefahrgut":"hazmat_vehicles","dekon-p":"hazmat_dekon","gw-höhenrettung":"height_rescue_units","fwk":"fwk","feuerwehrkran":"fwk","feuerwehrkräne":"fwk","lüfter":"ventilation","gw-lüfter":"ventilation","drohneneinheit":"drone","drohneneinheiten":"drone","bahnrettungsfahrzeug":"railway_fire","bahnrettungsfahrzeuge":"railway_fire","tlf-w":"brush_truck","gw-waldbrand":"wildfire_equipment","flf":"arff","flugfeldlöschfahrzeug":"arff","flugfeldlöschfahrzeuge":"arff","rettungstreppe":"rettungstreppe","rettungstreppen":"rettungstreppe","gw-werkfeuerwehr":"gw_werkfeuerwehr","ulf mit löscharm":"ulf","teleskopmast":"teleskopmast","teleskopmasten":"teleskopmast","tm 50":"teleskopmast","turbolöscher":"turboloescher","nea50":"energy_supply","nea 50":"energy_supply","nea200":"energy_supply_2","nea 200":"energy_supply_2","gw-tierrettung":"animal_rescue","betreuungs- und verpflegungsausstattung":"care_equipment","betreuungshelfer":"care_helpers","verpflegungshelfer":"food_helpers","rtw":"ambulances","gw-san":"gw_san","elw 1 (seg)":"seg_elw","rettungshundestaffel":"rescue_dog_units","rettungshundestaffeln":"rescue_dog_units","rettungshundestaffel/n":"rescue_dog_units","hubschrauber mit winde":"lift","boot":"boats","boote":"boats","gw-taucher":"diver_units","gw-wasserrettung":"water_rescue","gw-taucher oder tauchkraftwagen":"diver_units","funkstreifenwagen":"police_cars","streifenwagen":"police_cars","fustw":"police_cars","funkstreifenwagen (dgl)":"police_service_group_leader","fustw (dgl)":"police_service_group_leader","funkstreifenwagen (dienstgruppenleitung)":"police_service_group_leader","zivilstreifenwagen":"civil_patrolcar","polizeimotorrad":"police_motorcycle","polizeimotorräder":"police_motorcycle","fustw (ap)":"highway_police","dhufükw":"k9","diensthundeführerkraftwagen":"k9","laukw":"police_speaker","polizeipferd":"police_horse","polizeipferde":"police_horse","polizeihubschrauber":"police_helicopters","außenlastbehälter (allgemein)":"helicopter_bucket","grukw":"grukw","lebefkw":"lebefkw","gefkw":"gefkw","fükw":"fukw","fükw (polizei)":"fukw","wasserwerfer":"wasserwerfer","wawe 10":"wasserwerfer","sek-fahrzeug":"sek","sek-fahrzeuge":"sek","mek-fahrzeug":"mek","mek-fahrzeuge":"mek","gkw":"thw_gkw","gerätekraftwagen":"thw_gkw","gerätekraftwagen (gkw)":"thw_gkw","mtw-tz":"thw_mtwtz","thw-einsatzleitung (mtw tz)":"thw_mtwtz","mzgw (fgr n)":"thw_mzkw","mzkw":"thw_mzkw","thw-mehrzweckkraftwagen (mzkw)":"thw_mzkw","lkw k9":"thw_lkw","lkw k 9":"thw_lkw","lkw kipper (lkw k 9)":"thw_lkw","brmg r":"thw_brmg_r","radlader (brmg r)":"thw_brmg_r","anh dle":"thw_dle","anhänger drucklufterzeugung":"thw_dle","mzgw sb":"heavy_rescue","schmutzwasserpumpe":"pump","schmutzwasserpumpen":"pump","anh swpu":"pump","fükw (thw)":"thw_command","fükomkw":"thw_command_2","fmkw":"thw_command_3","mtw fgr k":"thw_command_4","mtw-fgr k":"thw_command_4","anh füla":"thw_command_trailer","mzgw (fgr brb)":"thw_bridge_construction_equipment","mobilkran":"thw_bridge_construction_crane","mobilkräne":"thw_bridge_construction_crane","anh plattform (fgr brb)":"thw_bridge_construction_trailer","gw tesi":"disaster_response_technology_equipment","gw-tesi":"disaster_response_technology_equipment","mtw tesi":"disaster_response_technology_crew","mtw-tesi":"disaster_response_technology_crew","anh tesi":"disaster_response_technology_trailer","bergrettungsfahrzeug":"mountain","gw-bergrettung":"mountain_equipment","elw bergrettung":"mountain_command","atv":"mountain_atv","schneefahrzeug":"mountain_snow","schneefahrzeuge":"mountain_snow","höhenrettung (bergrettung)":"mountain_height_rescue","hubschrauber (seenotrettung)":"coastal_helicopter","seenotrettungskreuzer":"coastal_boat_large","seenotrettungsboot":"oneof_coastal_rescue_boat_or_boat_large","seenotrettungsboot oder seenotrettungskreuzer":"oneof_coastal_rescue_boat_or_boat_large","nef":"nef","notarzt":"nef","rth":"rth","ktw":"ktw","itw":"itw","lna":"lna","kdow-lna":"lna","orgl":"orgl","kdow-orgl":"orgl"};
   const SPECIAL = new Set(["foam_needed", "min_pump_speed", "personnel_educations", "water_needed"]);
   const DEFAULT_WATER = {"0":2000,"1":1000,"6":1000,"7":1000,"8":1000,"9":1000,"17":1000,"18":1000,"19":1000,"20":1000,"21":1000,"22":1000,"23":1000,"24":1000,"25":1000,"26":1000,"30":1600,"37":1000,"87":4000,"88":1000,"89":1000,"90":1000,"107":1000,"163":1000,"166":1000,"187":1000,"188":1000,"121":10000,"189":10000,"120":5000};
   const KEY_LABELS = {"ambulances":"RTW","animal_rescue":"GW-Tierrettung","arff":"FLF","battalion_chief_vehicles":"ELW 1","boats":"Boote","brush_truck":"TLF-W","bucket_only_if_needed":"Außenlastbehälter (allgemein) (nur wenn aktiver Ausbau vorhanden)","care_affected_people_max":"Kommt später","care_affected_people_min":"Kommt später","care_includes_staff_members":"Kommt später","civil_patrolcar":"Zivilstreifenwagen","coastal_boat_large":"Seenotrettungskreuzer","coastal_helicopter":"Hubschrauber (Seenotrettung)","disaster_response_technology_crew":"MTW TeSi","disaster_response_technology_equipment":"GW TeSi","disaster_response_technology_trailer":"Anh TeSi","diver_units":"GW-Taucher oder Tauchkraftwagen","drone":"Drohneneinheiten","energy_supply":"NEA50","energy_supply_2":"NEA200","firetrucks":"Löschfahrzeuge","foam_needed":"Sonderlöschmittelbedarf","fukw":"FüKw (Polizei)","fwk":"Feuerwehrkräne","gefkw":"GefKw","grukw":"GruKw","gw_san":"GW-San","gw_werkfeuerwehr":"GW-Werkfeuerwehr","gwmess":"GW-Messtechnik","gwoil":"GW-Öl","hazmat_dekon":"Dekon-P","hazmat_vehicles":"GW-Gefahrgut","heavy_rescue":"MzGW SB","heavy_rescue_vehicles":"Rüstwagen","height_rescue_units":"GW-Höhenrettung","helicopter_bucket":"Außenlastbehälter (allgemein)","highway_police":"FuStW (AP)","k9":"DHuFüKW","k9_only_if_needed":"DHuFüKW (nur wenn aktiver Ausbau vorhanden)","lebefkw":"leBefKw","lift":"Hubschrauber mit Winde","max_civil_patrol_replace_police_cars":"Zivilstreifenwagen kann Funkstreifenwagen ersetzen","mek":"MEK-Fahrzeuge","mobile_air_vehicles":"GW-Atemschutz","mobile_command_vehicles":"ELW 2","mountain":"Bergrettungsfahrzeug","mountain_atv":"ATV","mountain_command":"ELW Bergrettung","mountain_equipment":"GW-Bergrettung","mountain_height_rescue":"Höhenrettung (Bergrettung)","mountain_snow":"Schneefahrzeuge","oneof_coastal_rescue_boat_or_boat_large":"Seenotrettungsboote oder Seenotrettungskreuzer","oneof_fire_engine_or_rescue":"Löschfahrzeuge oder Rüstwagen","oneof_fire_engine_or_rescue_or_oil_equipment":"Löschfahrzeuge, Rüstwagen oder Gerätwagen Öl","oneof_police_patrol_or_civil_patrol":"Funkstreifenwagen oder Zivilstreifenwagen","oneof_police_patrol_or_civil_patrol_or_motorcycle":"Funkstreifenwagen oder Zivilstreifenwagen oder Polizeimotorrad","oneof_police_patrol_or_motorcycle":"Streifenwagen oder Polizeimotorräder","platform_trucks":"Drehleitern","police_cars":"Funkstreifenwagen","police_helicopters":"Polizeihubschrauber","police_horse":"Polizeipferde","police_motorcycle":"Polizeimotorräder","police_service_group_leader":"Funkstreifenwagen (DGL)","police_speaker":"LauKw","pump":"Schmutzwasserpumpen","railway_fire":"Bahnrettungsfahrzeuge","rescue_dog_units":"Rettungshundestaffeln","rettungstreppe":"Rettungstreppen","seg_elw":"ELW 1 (SEG)","sek":"SEK-Fahrzeuge","teleskopmast":"Teleskopmasten","thw_bridge_construction_crane":"Mobilkräne","thw_bridge_construction_equipment":"MzGW (FGr BrB)","thw_bridge_construction_trailer":"Anh Plattform (FGr BrB)","thw_brmg_r":"BRmG R","thw_command":"FüKw (THW)","thw_command_2":"FüKomKW","thw_command_3":"FmKW","thw_command_4":"MTW FGr K","thw_command_trailer":"Anh FüLa","thw_dle":"Anh DLE","thw_gkw":"GKW","thw_lkw":"LKW K9","thw_mtwtz":"MTW-TZ","thw_mzkw":"MzGW (FGr N)","turboloescher":"Turbolöscher","ulf":"ULF mit Löscharm","ventilation":"Lüfter","wasserwerfer":"WaWe 10","water_carrier":"Großtankfahrzeug","water_damage_pump":"Feuerlöschpumpen","water_tankers":"Schlauchwagen","wildfire_equipment":"GW-Waldbrand","care_equipment":"Betreuungs-/Verpflegungsausstattung","care_helpers":"Betreuungshelfer","food_helpers":"Verpflegungshelfer","water_rescue":"GW-Wasserrettung","nef":"NEF","rth":"RTH","ktw":"KTW","itw":"ITW","lna":"LNA","orgl":"OrgL","Wasser (l)":"Wasser","Sonderlöschmittel (l)":"Sonderlöschmittel"};
   // THW-Personal („Fehlendes Personal: 6 THW-Einsatzkräfte“): Fahrzeuge mit großer Besatzung
   REQ.thw_personnel = [39, 41, 109, 40]; KEY_LABELS.thw_personnel = 'THW-Einsatzkräfte';
-  REQ.itw = [97]; KEY_LABELS.itw = 'ITW';
+  REQ.itw = [97, 193]; KEY_LABELS.itw = 'ITW/ITH'; // ITH (Intensivtransporthubschrauber) darf Intensivverlegungen fliegen und ersetzt einen RTH
   CAPTIONS['reiterstaffel'] = 'police_horse'; CAPTIONS['reiterstaffeln'] = 'police_horse';
 
   // ================================================================== Einstellungen
@@ -413,6 +413,8 @@
     GD.missionTypes = {};
     mt.forEach((m) => { GD.missionTypes[String(m.id)] = m; });
     GD.vehicleTypes = await lssm('vehicles'); EQ_DEFS.forEach((d, id) => { GD.vehicleTypes[String(id)] = d; }); // Zusatz-Typen für ausgerüstete Fahrzeuge behalten
+    // Neue Fahrzeuge, die die LSSM-Daten noch nicht kennen (Stand 08.12.2026)
+    if (!GD.vehicleTypes['193']) GD.vehicleTypes['193'] = { caption: 'ITH', credits: 400000, coins: 40, minPersonnel: 3, maxPersonnel: 4, possibleBuildings: [5], staff: { min: 3, max: 4, training: { Rettungsdienst: { notarzt: { min: 1 }, intensive_care: { min: 2 } } } } };
     GD.buildingTypes = await lssm('buildings');
     GD.captions = Object.assign({}, CAPTIONS);
     Object.entries(json(S.eigeneBegriffe, {})).forEach(([k, v]) => { GD.captions[k.toLowerCase()] = v; });
@@ -673,7 +675,7 @@
         const key = kt ? 'ktw' : 'ambulances';
         needs[key] = Math.max(needs[key] || 0, pat - have);
         if ((+ch.nef || 0) >= S.nefAb) needs.nef = Math.max(needs.nef || 0, pat - all.filter((t) => vehForKey('nef').includes(t)).length);
-        if ((+ch.helicopter || 0) >= S.rthAb) needs.rth = Math.max(needs.rth || 0, 1 - all.filter((t) => [31, 157].includes(t)).length);
+        if ((+ch.helicopter || 0) >= S.rthAb) needs.rth = Math.max(needs.rth || 0, 1 - all.filter((t) => [31, 157, 193].includes(t)).length);
       }
     } else if (!involved.length) { needs.ambulances = Math.max(1, +m.patients_count || 0); }
     const pcount = {};
@@ -1460,7 +1462,7 @@
 
     // Verband: genau ein First Responder
     const frTypes = new Set(ids(S.frTypen));
-    const RD_TYPES = new Set([28, 29, 31, 38, 58, 73, 74, 97]);
+    const RD_TYPES = new Set([28, 29, 31, 38, 58, 73, 74, 97, 157, 193]);
     const frLeadType = (t) => /ELW|^FüKw|^FüKW|FüKomKW|FmKW|Einsatzleitung/i.test(tname(t) || '');
     RD_TYPES.forEach((t) => frTypes.delete(t)); // Rettungsdienst (RTW, NEF, RTH, KTW, GRTW, NAW, ITW) nie als First Responder zum Verband
     farMid = 0; // nur für eigene Einsätze außerhalb
@@ -2059,7 +2061,7 @@
         if (o) { school = sc; option = o; form = f; break; }
       }
       const cands = boxes.filter((c) => c.getAttribute(key) === 'false' && !c.disabled && !/Derzeit nicht verfügbar|In Ausbildung/i.test((c.closest('tr') || {}).textContent || ''))
-        .sort((a, b) => (e.others || []).filter((k) => b.getAttribute(k) === 'true').length - (e.others || []).filter((k) => a.getAttribute(k) === 'true').length); // wer die andere Ausbildung schon hat, zuerst
+        .sort((a, b) => ((e.others || []).filter((k) => b.getAttribute(k) === 'true').length - (e.others || []).filter((k) => a.getAttribute(k) === 'true').length) || (nTrain(a) - nTrain(b))); // wer die andere Ausbildung schon hat, zuerst – sonst die mit den wenigsten Ausbildungen (eine Person sitzt immer nur in einem Fahrzeug)
       if (!school) { if (offering.length && cands.length) waitKeys.push({ key, bid: +bid, missing, cands, offering }); continue; }
       { // Leute dieser Wache, die schon in genau diesem Lehrgang sitzen (auch aus einem anderen Browser gestartet), zählen mit
         const title = option.textContent.replace(/\s*\(.*$/, '').trim();
@@ -2881,6 +2883,22 @@
     return { prices, token: form?.querySelector('input[name=authenticity_token]')?.value || csrf(), sv: firstOpt('building[start_vehicle_feuerwache]'), svk: firstOpt('building[start_vehicle_feuerwache_kleinwache]') };
   }
 
+  // Anzahl Ausbildungen einer Person (Checkbox-Attribute mit „true“)
+  function nTrain(c) { let n = 0; for (const a of c.attributes) if (a.value === 'true') n++; return n; }
+  // Nach dem Bauen: das Spiel trägt neue Gebäude verzögert in /api/buildings ein – bis ~15 s nachsehen (Typ + Ort oder Name)
+  async function rbWaitBuilt(types, lat, lon, name) {
+    for (let i = 0; i < 7; i++) {
+      await sleep(i ? 2500 : 1500);
+      const after = await getJSON('/api/buildings');
+      const nb = after.find((b) => types.includes(b.building_type) && (haversine(b.latitude, b.longitude, lat, lon) < 80 || (name && b.caption === name)));
+      if (nb) return nb;
+    }
+    return null;
+  }
+  // gerade ausgegebene Credits: der Kontostand im Spiel hinkt nach – sonst wird die Reserve beim schnellen Bauen unterschritten
+  let rbPend = { amt: 0, until: 0 };
+  const rbSpent = (amt) => { const now = Date.now(); rbPend = { amt: (now < rbPend.until ? rbPend.amt : 0) + (+amt || 0), until: now + 180e3 }; };
+  const rbCreditsNow = async () => (await getJSON('/api/credits')).credits_user_current - (Date.now() < rbPend.until ? rbPend.amt : 0);
   async function rbBuild(btype, lat, lon, name, lsId, form) {
     const addr = (await getText(`/reverse_address?latitude=${lat}&longitude=${lon}`)).trim().slice(0, 120);
     const pr = form.prices[btype];
@@ -2895,9 +2913,8 @@
     if (btype === 18) pairs.push(['building[start_vehicle_feuerwache_kleinwache]', form.svk]);
     pairs.push(['commit', pr.value]); // immer der Credits-Button, nie Coins
     await post('/buildings', pairs);
-    await sleep(1500);
-    const after = await getJSON('/api/buildings');
-    return after.find((b) => b.building_type === btype && haversine(b.latitude, b.longitude, lat, lon) < 80) || null;
+    rbSpent(pr && pr.price);
+    return rbWaitBuilt([btype], lat, lon, name);
   }
 
   async function rbEnsureLeitstelle(code, buildings, form, credits) {
@@ -3011,7 +3028,7 @@
     const form = await rbPrices();
     const pr = form.prices[btype];
     if (!pr) { log(`Realbau: kein Credits-Preis für ${kind.label} gefunden`, 'err'); return; }
-    const credits = (await getJSON('/api/credits')).credits_user_current;
+    const credits = await rbCreditsNow();
     // 1. Leitstelle für dieses Bundesland sicherstellen
     const lsRes = await rbEnsureLeitstelle(code, buildings, form, credits);
     if (lsRes === 'built' || lsRes === 'wait') { if (lsRes === 'wait' && rbWaitLogged !== 'ls') { rbWaitLogged = 'ls'; log(`Realbau: warte auf Credits für die Leitstelle ${LAENDER[code]}`, 'warn'); } return; }
@@ -3059,9 +3076,8 @@
       return;
     }
     await post('/buildings', pairs);
-    await sleep(1500);
-    const after = await getJSON('/api/buildings');
-    const ok = after.some((b) => kind.have.includes(b.building_type) && haversine(b.latitude, b.longitude, best.lat, best.lon) < 60);
+    rbSpent(pr.price);
+    const ok = !!(await rbWaitBuilt(kind.have, best.lat, best.lon, name));
     if (ok) {
       s.built++; rbLog.push(entry); saveRb(); renderRealbau(); STAT.bought++; saveStats(); rep('bauten'); rep('kaufCredits', pr.price);
       lastShop = 0; // neue Wache direkt mit Fahrzeugen ausstatten
@@ -3139,7 +3155,7 @@
   const SECRET_RX = /^(pushTelegramToken|pushTelegramChat|pushDiscord|pushNtfy|pushPushover.*)$|token|webhook|secret|passw|apikey/i;
   async function diagnose() {
     const L = [];
-    const ver = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.0';
+    const ver = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.2';
     const P2 = (n) => String(n).padStart(2, '0');
     const now = new Date();
     L.push(`LSS-Survivor Diagnose · v${ver} · ${now.toLocaleString('de-DE')}`);
@@ -5085,7 +5101,7 @@ table.rep td:first-child,table.rep th:first-child{text-align:left;color:#cbd5e1}
     place(pos);
     wrap.innerHTML = `
 <div class="panel">
-  <div class="head"><div class="logo">🚒</div><div class="title">LSS-Survivor <span class="ver" style="font-size:10px;font-weight:400;opacity:.6">v${(typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.0'}</span><small class="sub">bereit</small></div><span class="pill test">TEST</span><button class="icon wide-btn" title="Breit / schmal (Alt+Shift+W)">↔</button><button class="icon min" title="Minimieren">–</button></div>
+  <div class="head"><div class="logo">🚒</div><div class="title">LSS-Survivor <span class="ver" style="font-size:10px;font-weight:400;opacity:.6">v${(typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.2'}</span><small class="sub">bereit</small></div><span class="pill test">TEST</span><button class="icon wide-btn" title="Breit / schmal (Alt+Shift+W)">↔</button><button class="icon min" title="Minimieren">–</button></div>
   <div class="tabs"><button class="tab on" data-t="ov">Übersicht</button><button class="tab" data-t="eins">Einsätze</button><button class="tab" data-t="alm">Alarmiert</button><button class="tab" data-t="pers">Personal</button><button class="tab" data-t="kauf">Einkauf</button><button class="tab" data-t="ana">Analyse</button><button class="tab" data-t="log">Protokoll</button><button class="tab" data-t="set">⚙︎</button></div>
   <div class="body">
     <div class="pane" data-p="ov">
@@ -5128,7 +5144,7 @@ table.rep td:first-child,table.rep th:first-child{text-align:left;color:#cbd5e1}
     </div></div>
   </div>
 </div>
-<div class="mini"><div class="logo">🚒</div><span class="mini-txt">LSS-Survivor <span style="font-size:9px;opacity:.6">v${(typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.0'}</span></span><span class="dot"></span></div>`;
+<div class="mini"><div class="logo">🚒</div><span class="mini-txt">LSS-Survivor <span style="font-size:9px;opacity:.6">v${(typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.2'}</span></span><span class="dot"></span></div>`;
     root.appendChild(wrap);
     // Fenster nie außerhalb des Bildschirms (Touch-Verschieben, Drehen, kleineres Display)
     const fitScreen = () => { try { const r = wrap.getBoundingClientRect(); const W = window.innerWidth, H = window.innerHeight; if (!r.width || r.right < 60 || r.bottom < 40 || r.left > W - 60 || r.top > H - 40) { const d = { right: 18, bottom: 18 }; place(d); lsSet('lssbot_pos', d); } } catch (e) {} };
