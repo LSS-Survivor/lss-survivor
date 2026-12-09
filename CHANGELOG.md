@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.3 – 09.12.2026
+
+- Realbau: Standort-Abfragen bei OpenStreetMap haben jetzt eine Zeitgrenze und warten nicht mehr endlos.
+- Realbau: Ein hängendes Laden gilt nach 15 Minuten als abgebrochen und wird neu gestartet.
+- Realbau: Unter der Länderliste steht jetzt, warum gerade nicht gebaut wird (z. B. Personal, Credit-Reserve, Leitstelle, Standorte laden). Dasselbe steht in der Diagnose.
+
 ## 3.0.2 – 08.12.2026
 
 ### Neu: ITH (Intensivtransporthubschrauber)
