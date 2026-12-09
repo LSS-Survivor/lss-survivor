@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS-Survivor
 // @namespace    lss-survivor
-// @version      3.0.2
+// @version      3.0.3
 // @description  Zusatzskript für leitstellenspiel.de: Alarmierung, Verband-First-Responder, Sprechwünsche, Belohnungen, Einkauf und Realbau (echte Wachen aus OpenStreetMap)
 // @author       LSS-Survivor
 // @homepageURL  https://github.com/LSS-Survivor/lss-survivor
@@ -258,16 +258,20 @@
   const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
   function gmPost(url, data) {
     return new Promise((res, rej) => GM_xmlhttpRequest({
-      method: 'POST', url, data, timeout: 400000,
+      method: 'POST', url, data, timeout: 180000,
       headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', Accept: 'application/json, text/plain, */*' },
       onload: (r) => { if (r.status !== 200) return rej(new Error('HTTP ' + r.status)); try { res(JSON.parse(r.responseText)); } catch (e) { rej(new Error('ungültige Antwort')); } },
       onerror: () => rej(new Error('nicht erreichbar')), ontimeout: () => rej(new Error('Zeitüberschreitung')),
     }));
   }
   async function pagePost(url, data) {
-    const r = await fetch(url, { method: 'POST', body: data, headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' } });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    return r.json();
+    // Zeitgrenze: ohne sie kann eine hängende Kartenabfrage den Realbau unbemerkt anhalten
+    const ac = new AbortController(); const to = setTimeout(() => ac.abort(), 120e3);
+    try {
+      const r = await fetch(url, { method: 'POST', body: data, signal: ac.signal, headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' } });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } catch (e) { if (e && e.name === 'AbortError') throw new Error('Zeitüberschreitung'); throw e; } finally { clearTimeout(to); }
   }
   async function overpass(query) {
     const data = 'data=' + encodeURIComponent(query);
@@ -2357,6 +2361,7 @@
   async function staffGate(buildings, what) {
     const lim = +S.rbPersonalWarten; if (!(lim > 0)) return true;
     const u = await understaffedBuildings(buildings);
+    staffGate.last = u.length;
     if (u.length <= lim) return true;
     if (Date.now() - staffWaitLogged > 3600e3) { staffWaitLogged = Date.now(); log(`${what} wartet: ${u.length} Wachen haben Fahrzeuge ohne Personal (z. B. ${u.slice(0, 3).map((b) => b.caption).join(', ')}) – erst Personal, dann neue Gebäude`, 'warn'); }
     return false;
@@ -2812,6 +2817,10 @@
   const rbStatus = gmGet('rb_status', {});           // code -> {status, built, total}
   const rbLog = gmGet('rb_log', []);                  // [{t, land, typ, name, kosten}]
   const rbLoading = {};
+  const rbBusy = (c) => !!rbLoading[c] && Date.now() - rbLoading[c] < 15 * 60e3; // hängt ein Laden länger als 15 Min., gilt es als abgebrochen
+  // Warum baut der Realbau gerade nicht? (wird im Realbau-Bereich und in der Diagnose angezeigt)
+  let rbWhy = { t: 0, msg: '' }, rbLastRun = 0;
+  const rbNote = (msg) => { const ch = rbWhy.msg !== msg; rbWhy = { t: Date.now(), msg }; if (ch) renderRealbau(); };
   const rbSkip = new Set(gmGet('rb_skip', []));       // dauerhaft fehlgeschlagene Standorte
   const rbTestSkip = new Set();                        // im Testmodus schon „gebaute“
   let lastRb = 0, rbWaitLogged = '', rbBuildingsCache = null;
@@ -2830,8 +2839,8 @@
   async function rbLoadState(code, force) {
     const key = 'rb_osm_' + code;
     if (!force) { const c = rbCache(code); if (c && c.items && c.kinds === RB_KINDS_V) return c.items; }
-    if (rbLoading[code]) return null;
-    rbLoading[code] = true; renderRealbau();
+    if (rbBusy(code)) return null;
+    rbLoading[code] = Date.now(); renderRealbau();
     log(`Realbau: lade Standorte für ${LAENDER[code]} …`, 'buy');
     try {
       const items = [];
@@ -2959,7 +2968,7 @@
 
   async function realbauTick() {
     if (!S.realbauAktiv || Date.now() - lastRb < Math.max(5, S.rbPauseS) * 1000) return;
-    lastRb = Date.now();
+    lastRb = Date.now(); rbLastRun = Date.now();
     const order = S.rbOrder.filter((c) => S.rbSel.includes(c));
     // neue Wachenarten (THW, RTH, Wasserrettung): schon fertige Länder wieder öffnen und Standorte neu laden
     order.forEach((c) => { const cc = rbCache(c); if (st(c).status === 'fertig' && (!cc || cc.kinds !== RB_KINDS_V)) { st(c).status = 'offen'; st(c).total = null; saveRb(); } });
@@ -2972,7 +2981,7 @@
       return;
     }
     const cached = rbCache(code);
-    if (!cached || !cached.items || cached.kinds !== RB_KINDS_V) { if (!rbLoading[code]) rbLoadState(code, true); return; } // lädt im Hintergrund
+    if (!cached || !cached.items || cached.kinds !== RB_KINDS_V) { rbNote(`lädt Standorte für ${LAENDER[code]}`); if (!rbBusy(code)) rbLoadState(code, true); return; } // lädt im Hintergrund
     const items = cached.items;
     const buildings = await getJSON('/api/buildings');
     const missing = rbMissing(items, buildings);
@@ -3002,7 +3011,7 @@
           if (open.length && Date.now() - since < (+S.aufbauMaxWarteStd || 12) * 3600e3) {
             const msg = `Aufbau: ${kinds.map((k) => cnt[k] + ' ' + RB_KINDS[k].label.replace('wache', 'w.')).join(', ')} – erst Fahrzeuge für ${open.length} Wache${open.length > 1 ? 'n' : ''} (z. B. ${open.slice(0, 2).map((b) => b.caption).join(', ')}), dann der nächste Block`;
             if (rbWaitLogged !== 'aufbau' + open.length) { rbWaitLogged = 'aufbau' + open.length; log(msg, 'warn'); }
-            return;
+            rbNote(msg); return;
           }
           runde = Math.floor(minC / block) + 1; lsSet('lssbot_aufbau_runde', runde); lsSet('lssbot_aufbau_seit', 0);
           log(`Aufbau: Block ${runde} – baue bis je ${block * runde} Wachen`, 'ok');
@@ -3021,17 +3030,17 @@
     }
     if (S.fahrzeugkauf && shopPending && !S.aufbauModus) { // im Aufbau-Modus hat Bauen bis zum Block Vorrang, die Autos kommen danach
       if (rbWaitLogged !== 'shop') { rbWaitLogged = 'shop'; log('Realbau wartet: erst werden Fahrzeuge für bestehende Wachen gekauft', 'warn'); }
-      return;
+      rbNote('wartet: erst werden Fahrzeuge für bestehende Wachen gekauft'); return;
     }
-    if (!(await staffGate(buildings, 'Realbau'))) return;
+    if (!(await staffGate(buildings, 'Realbau'))) { rbNote(`wartet auf Personal: ${staffGate.last} Wachen haben Fahrzeuge ohne Personal (Grenze ${S.rbPersonalWarten})`); return; }
     const kind = RB_KINDS[best.k], btype = kind.build();
     const form = await rbPrices();
     const pr = form.prices[btype];
-    if (!pr) { log(`Realbau: kein Credits-Preis für ${kind.label} gefunden`, 'err'); return; }
+    if (!pr) { log(`Realbau: kein Credits-Preis für ${kind.label} gefunden`, 'err'); rbNote(`kein Credits-Preis für ${kind.label} gefunden`); return; }
     const credits = await rbCreditsNow();
     // 1. Leitstelle für dieses Bundesland sicherstellen
     const lsRes = await rbEnsureLeitstelle(code, buildings, form, credits);
-    if (lsRes === 'built' || lsRes === 'wait') { if (lsRes === 'wait' && rbWaitLogged !== 'ls') { rbWaitLogged = 'ls'; log(`Realbau: warte auf Credits für die Leitstelle ${LAENDER[code]}`, 'warn'); } return; }
+    if (lsRes === 'built' || lsRes === 'wait') { if (lsRes === 'wait') { rbNote(`wartet auf Credits für die Leitstelle ${LAENDER[code]}`); if (rbWaitLogged !== 'ls') { rbWaitLogged = 'ls'; log(`Realbau: warte auf Credits für die Leitstelle ${LAENDER[code]}`, 'warn'); } } return; }
     const stateLs = typeof lsRes === 'number' ? lsRes : null;
     // 2. vorhandene Wachen im Land der Landes-Leitstelle zuordnen (max. 3 pro Durchgang)
     if (stateLs && S.rbLsZuordnen) {
@@ -3050,7 +3059,7 @@
     if (credits - pr.price < S.rbReserve) {
       const msg = `${kind.label} kostet ${fmt(pr.price)} Cr – warte, bis ${fmt(pr.price + S.rbReserve)} Cr vorhanden sind`;
       if (rbWaitLogged !== msg) { rbWaitLogged = msg; log('Realbau: ' + msg, 'warn'); }
-      return;
+      rbNote(msg); return;
     }
     rbWaitLogged = '';
     const addr = (await getText(`/reverse_address?latitude=${best.lat}&longitude=${best.lon}`)).trim().slice(0, 120);
@@ -3083,9 +3092,11 @@
       lastShop = 0; // neue Wache direkt mit Fahrzeugen ausstatten
       lastHire = 0; // und Werbung prüfen
       log(`Realbau: ${entry.typ} „${name}“ gebaut – ${fmt(pr.price)} Cr (${LAENDER[code]})`, 'buy');
+      rbNote(`baut – zuletzt ${entry.typ} „${name}“`);
     } else {
       rbSkip.add(best.id); saveRb();
       log(`Realbau: Bau von „${name}“ fehlgeschlagen – Standort wird übersprungen`, 'err');
+      rbNote(`Bau von „${name}“ fehlgeschlagen – nächster Standort`);
     }
   }
 
@@ -3155,7 +3166,7 @@
   const SECRET_RX = /^(pushTelegramToken|pushTelegramChat|pushDiscord|pushNtfy|pushPushover.*)$|token|webhook|secret|passw|apikey/i;
   async function diagnose() {
     const L = [];
-    const ver = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.2';
+    const ver = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.3';
     const P2 = (n) => String(n).padStart(2, '0');
     const now = new Date();
     L.push(`LSS-Survivor Diagnose · v${ver} · ${now.toLocaleString('de-DE')}`);
@@ -3189,6 +3200,7 @@
     L.push('', '== Letzte Käufe/Bauten ==', ...KAUF.slice(-20).map((x) => `${x.t ? new Date(x.t).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : ''} ${x.typ} @ ${x.wache} · ${fmt(x.preis || 0)} Cr${x.grund ? ' – ' + String(x.grund).slice(0, 60) : ''}`));
     const fb = Object.entries(failedBuy).filter(([, t]) => t > Date.now());
     L.push('', `== Gesperrte Käufe (nicht kaufbar) ${fb.length} ==`, ...fb.slice(0, 25).map(([k, t]) => { const [bid, vt] = k.split(':'); return `${tname(+vt)} @ ${(B.find((b) => b.id === +bid) || {}).caption || bid} bis ${new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`; }));
+    L.push('', '== Realbau ==', S.realbauAktiv ? `letzter Durchlauf: ${rbLastRun ? Math.round((Date.now() - rbLastRun) / 60e3) + ' Min.' : 'noch keiner'} · ${rbWhy.msg ? rbWhy.msg + ' (' + new Date(rbWhy.t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ')' : 'kein Status'} · lädt: ${Object.keys(rbLoading).filter(rbBusy).join(', ') || '–'}` : 'aus');
     try { L.push('', '== Aufbau ==', `Runde ${lsGet('lssbot_aufbau_runde', 1)} · wartet seit ${lsGet('lssbot_aufbau_seit', 0) ? new Date(lsGet('lssbot_aufbau_seit', 0)).toLocaleString('de-DE') : '–'} · Kauf-Tag ${JSON.stringify(lsGet('lssbot_kauftag', {}))}`); } catch (e) {}
     try { const pend = loadPending(); const pk = Object.entries(pend).map(([id, a]) => `${id}:${a.reduce((s2, x) => s2 + x.n, 0)}`); L.push('Lehrgänge vorgemerkt: ' + (pk.slice(0, 30).join(', ') || 'keine')); } catch (e) {}
     { const nt = Object.values(trailerNoTow); if (nt.length) L.push('', `== Anhänger ohne Zugfahrzeug ${nt.length} ==`, ...nt.map((x) => `${x.t}: ${x.c} @ ${(B.find((b) => b.id === x.b) || {}).caption || x.b}`)); }
@@ -5101,7 +5113,7 @@ table.rep td:first-child,table.rep th:first-child{text-align:left;color:#cbd5e1}
     place(pos);
     wrap.innerHTML = `
 <div class="panel">
-  <div class="head"><div class="logo">🚒</div><div class="title">LSS-Survivor <span class="ver" style="font-size:10px;font-weight:400;opacity:.6">v${(typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.2'}</span><small class="sub">bereit</small></div><span class="pill test">TEST</span><button class="icon wide-btn" title="Breit / schmal (Alt+Shift+W)">↔</button><button class="icon min" title="Minimieren">–</button></div>
+  <div class="head"><div class="logo">🚒</div><div class="title">LSS-Survivor <span class="ver" style="font-size:10px;font-weight:400;opacity:.6">v${(typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.3'}</span><small class="sub">bereit</small></div><span class="pill test">TEST</span><button class="icon wide-btn" title="Breit / schmal (Alt+Shift+W)">↔</button><button class="icon min" title="Minimieren">–</button></div>
   <div class="tabs"><button class="tab on" data-t="ov">Übersicht</button><button class="tab" data-t="eins">Einsätze</button><button class="tab" data-t="alm">Alarmiert</button><button class="tab" data-t="pers">Personal</button><button class="tab" data-t="kauf">Einkauf</button><button class="tab" data-t="ana">Analyse</button><button class="tab" data-t="log">Protokoll</button><button class="tab" data-t="set">⚙︎</button></div>
   <div class="body">
     <div class="pane" data-p="ov">
@@ -5144,7 +5156,7 @@ table.rep td:first-child,table.rep th:first-child{text-align:left;color:#cbd5e1}
     </div></div>
   </div>
 </div>
-<div class="mini"><div class="logo">🚒</div><span class="mini-txt">LSS-Survivor <span style="font-size:9px;opacity:.6">v${(typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.2'}</span></span><span class="dot"></span></div>`;
+<div class="mini"><div class="logo">🚒</div><span class="mini-txt">LSS-Survivor <span style="font-size:9px;opacity:.6">v${(typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.3'}</span></span><span class="dot"></span></div>`;
     root.appendChild(wrap);
     // Fenster nie außerhalb des Bildschirms (Touch-Verschieben, Drehen, kleineres Display)
     const fitScreen = () => { try { const r = wrap.getBoundingClientRect(); const W = window.innerWidth, H = window.innerHeight; if (!r.width || r.right < 60 || r.bottom < 40 || r.left > W - 60 || r.top > H - 40) { const d = { right: 18, bottom: 18 }; place(d); lsSet('lssbot_pos', d); } } catch (e) {} };
@@ -5545,8 +5557,8 @@ table.rep td:first-child,table.rep th:first-child{text-align:left;color:#cbd5e1}
       cb.onchange = () => { S.rbSel = cb.checked ? [...new Set([...S.rbSel, code])] : S.rbSel.filter((c) => c !== code); save(); renderRealbau(); };
       const name = el('div', 'lname'); name.textContent = LAENDER[code];
       const cache = rbCache(code);
-      const chip = el('span', 'chip ' + (rbLoading[code] ? 'load' : s.status));
-      chip.textContent = rbLoading[code] ? 'lädt …' : s.status === 'fertig' ? `fertig (${s.built})` : s.status === 'arbeit' ? `in Arbeit (${s.built} von ${s.total ?? '?'})` : (cache ? `offen · ${cache.items.length} Standorte` : 'offen');
+      const chip = el('span', 'chip ' + (rbBusy(code) ? 'load' : s.status));
+      chip.textContent = rbBusy(code) ? 'lädt …' : s.status === 'fertig' ? `fertig (${s.built})` : s.status === 'arbeit' ? `in Arbeit (${s.built} von ${s.total ?? '?'})` : (cache ? `offen · ${cache.items.length} Standorte` : 'offen');
       const btn = (txt, title, fn) => { const b = el('button', 'mini-btn'); b.textContent = txt; b.title = title; b.onclick = fn; return b; };
       const acts = el('div', 'acts');
       acts.append(
@@ -5558,6 +5570,11 @@ table.rep td:first-child,table.rep th:first-child{text-align:left;color:#cbd5e1}
       row.append(sw, name, chip, acts);
       ui.lands.appendChild(row);
     });
+    if (S.realbauAktiv && rbWhy.msg) {
+      const why = el('div', 'hint');
+      why.textContent = `Stand ${new Date(rbWhy.t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}: ${rbWhy.msg}`;
+      ui.lands.appendChild(why);
+    }
     ui.rblog.innerHTML = '';
     const entries = rbLog.slice(-60).reverse();
     if (!entries.length) ui.rblog.appendChild(el('div', 'empty', 'Noch nichts gebaut.'));
