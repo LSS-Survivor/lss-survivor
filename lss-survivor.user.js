@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS-Survivor
 // @namespace    lss-survivor
-// @version      3.0.3
+// @version      3.0.7
 // @description  Zusatzskript für leitstellenspiel.de: Alarmierung, Verband-First-Responder, Sprechwünsche, Belohnungen, Einkauf und Realbau (echte Wachen aus OpenStreetMap)
 // @author       LSS-Survivor
 // @homepageURL  https://github.com/LSS-Survivor/lss-survivor
@@ -116,6 +116,8 @@
     // Coins
     // Verband
     verbandFR: false,
+    swAnzeige: true,
+    swAdmin: false,        // Fenster „Sprechwünsche“ neben dem Bot: offene Verbands-Sprechwünsche prüfen und – wenn der Besitzer offline ist – entlassen       // [Verband]-Sprechwünsche im Funk: Besitzer und Wartezeit anzeigen (für Sprechwunsch-Admins)
     lueckenFueller: true,  // geteilte Einsätze anderer, denen nur noch 1–2 Fahrzeuge fehlen: genau diese schicken (ELW/FüKw erst nach angekündigter Endzeit)
     lueckeMax: 2,          // höchstens so viele fehlende Fahrzeuge, damit es als „Lücke“ gilt
     lehrgangTeilen: true,
@@ -2614,7 +2616,7 @@
     const pvMeta = (b) => ({ km: kmOf(b), fehlt: ENG[key], entgangen: Math.round(ENGC[key] || 0), grund: label });
     const pvRec = (typ, b, price, act) => { // Vorschau: nur vormerken
       if (vorschauBlock[b.id + '|' + typ] > Date.now()) return false;
-      if (!(vorschauSeen[key] > Date.now())) { vorschauSeen[key] = Date.now() + 3 * 3600e3; if (!VORSCHAU.some((x) => x.bid === b.id && x.typ === typ)) kaufRec(VORSCHAU, 'lssbot_vorschau', Object.assign({ typ, wache: b.caption, bid: b.id, preis: price, bau: true, keys: [key] }, pvMeta(b), act || {})); }
+      if (!(vorschauSeen[key] > Date.now())) { vorschauSeen[key] = Date.now() + 3 * 3600e3; if (!VORSCHAU.some((x) => (x.bid === b.id && x.typ === typ) || (act && act.kind === 'neu' && x.kind === 'neu' && (x.name === act.name || (x.lat != null && haversine(x.lat, x.lon, act.lat, act.lon) < 300))))) kaufRec(VORSCHAU, 'lssbot_vorschau', Object.assign({ typ, wache: b.caption, bid: b.id, preis: price, bau: true, keys: [key] }, pvMeta(b), act || {})); }
       state.vorschau = (state.vorschau || 0) + price; state.budget -= price; state.n++;
       return true;
     };
@@ -2649,7 +2651,7 @@
       };
       const hosts = buildings.filter((b) => types.some((vt) => fits(b, vt)) && near(b)).sort((x, y) => dist(x) - dist(y));
       for (const b of hosts.slice(0, 3)) {
-        const vt = types.find((t) => fits(b, t));
+        const vt = types.find((t) => fits(b, t) && !training(t).keys.length) || types.find((t) => fits(b, t)); // ohne Ausbildungspflicht zuerst (RTW statt NAW) – dann darf der Bot die Stufe selbst bauen
         const eo = { pv: S.kaufVorschau ? (price) => pvRec('🏗 Ausbaustufe (mehr Stellplätze)', b, price, { kind: 'stufe', vt }) : null, cap: capOk, meta: pvMeta(b), vt };
         if (await expandBuilding(b, state, eo)) {
           if (!S.kaufVorschau || eo.autoBought) {
@@ -2896,7 +2898,7 @@
   function nTrain(c) { let n = 0; for (const a of c.attributes) if (a.value === 'true') n++; return n; }
   // Nach dem Bauen: das Spiel trägt neue Gebäude verzögert in /api/buildings ein – bis ~15 s nachsehen (Typ + Ort oder Name)
   async function rbWaitBuilt(types, lat, lon, name) {
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 12; i++) { // bis ~30 s: das Spiel trägt neue Gebäude teils sehr spät in /api/buildings ein
       await sleep(i ? 2500 : 1500);
       const after = await getJSON('/api/buildings');
       const nb = after.find((b) => types.includes(b.building_type) && (haversine(b.latitude, b.longitude, lat, lon) < 80 || (name && b.caption === name)));
@@ -3056,8 +3058,10 @@
       }
       saveRb();
     }
-    if (credits - pr.price < S.rbReserve) {
-      const msg = `${kind.label} kostet ${fmt(pr.price)} Cr – warte, bis ${fmt(pr.price + S.rbReserve)} Cr vorhanden sind`;
+    // Vorrang für Engpässe: offene Kauf-/Ausbau-Vorschläge bis 300.000 Cr (höchstens 1 Mio. zusammen) bleiben zusätzlich zur Reserve liegen
+    const rbHold = Math.min(1e6, VORSCHAU.filter((x) => x.kind !== 'neu' && +x.preis > 0 && +x.preis <= 300000).reduce((a, x) => a + +x.preis, 0));
+    if (credits - pr.price < S.rbReserve + rbHold) {
+      const msg = `${kind.label} kostet ${fmt(pr.price)} Cr – warte, bis ${fmt(pr.price + S.rbReserve + rbHold)} Cr vorhanden sind${rbHold ? ` (davon ${fmt(rbHold)} Cr für offene Engpass-Vorschläge)` : ''}`;
       if (rbWaitLogged !== msg) { rbWaitLogged = msg; log('Realbau: ' + msg, 'warn'); }
       rbNote(msg); return;
     }
@@ -3166,7 +3170,7 @@
   const SECRET_RX = /^(pushTelegramToken|pushTelegramChat|pushDiscord|pushNtfy|pushPushover.*)$|token|webhook|secret|passw|apikey/i;
   async function diagnose() {
     const L = [];
-    const ver = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.3';
+    const ver = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.7';
     const P2 = (n) => String(n).padStart(2, '0');
     const now = new Date();
     L.push(`LSS-Survivor Diagnose · v${ver} · ${now.toLocaleString('de-DE')}`);
@@ -3881,8 +3885,185 @@
     const orig = UW[name];
     if (typeof orig !== 'function' || orig.__lssbot) return;
     const wrapped = function () { try { fn.apply(null, arguments); } catch (e) {} return orig.apply(this, arguments); };
-    wrapped.__lssbot = true;
+    wrapped.__lssbot = true; wrapped.__lssbotSw = !!orig.__lssbotSw;
     UW[name] = wrapped;
+  }
+  // ================================================================== Sprechwunsch-Admin: Besitzer und Wartezeit an [Verband]-Sprechwünschen
+  // Die Wartezeit zählt ab dem Moment, in dem der Sprechwunsch im Funk ankommt. War er beim Laden der Seite schon offen,
+  // ist der Beginn unbekannt – dann steht „≥“ davor. Die Zeiten bleiben über ein Neuladen erhalten.
+  const SWI = lsGet('lssbot_swinfo', {}); // Fahrzeug-ID -> { u: Besitzer, uid, t: seit, x: Beginn unbekannt, g: verschwunden seit }
+  const swOwnerQ = new Set(); let swOwnerBusy = false, swSavedAt = 0, swUsersAt = 0, swActing = false;
+  const swDone = new Map(); // Fahrzeug-ID -> geprüft „kein Status 5 mehr“ (alte Funkmeldung) – 30 Min. nicht erneut prüfen
+  function swSeen(vid, uid, exact) {
+    let e = SWI[vid];
+    if (!e) e = SWI[vid] = { t: Date.now(), x: !exact };
+    else if (exact && e.g) { e.t = Date.now(); e.x = false; } // war weg und ist neu gekommen: neuer Sprechwunsch
+    delete e.g;
+    if (uid) { e.uid = uid; if (!e.u) e.u = uid === GD.userId ? (GD.userName || null) : (VB_USERS[uid] || null); }
+    return e;
+  }
+  function swMsg(t) {
+    if (!(S.swAnzeige || S.swAdmin) || !t || !t.id) return;
+    if (GD.userId && t.user_id === GD.userId) return; // eigene Sprechwünsche erledigt der Bot selbst
+    if (+t.fms_real === 5 || +t.fms === 5) { swDone.delete(t.id); swSeen(t.id, t.user_id, true); }
+    else if (SWI[t.id]) delete SWI[t.id]; // Sprechwunsch erledigt
+  }
+  function swHook() {
+    const o = UW.radioMessage;
+    if (typeof o !== 'function' || o.__lssbotSw) return;
+    const w = function (t) { try { swMsg(t); } catch (e) {} return o.apply(this, arguments); };
+    w.__lssbotSw = true; w.__lssbot = !!o.__lssbot;
+    UW.radioMessage = w;
+  }
+  const swDur = (min) => (min < 60 ? min + ' Min.' : Math.floor(min / 60) + ' Std. ' + (min % 60) + ' Min.');
+  function swRender() {
+    const now = Date.now();
+    if (!S.swAnzeige) document.querySelectorAll('.lssbot-swi').forEach((x) => x.remove());
+    if (!S.swAnzeige && !S.swAdmin) return;
+    const present = new Set();
+    document.querySelectorAll('#radio_messages_important li, #radio_messages li').forEach((li) => {
+      if (!/\[Verband\]\s*Sprechwunsch/.test(li.textContent)) return;
+      const a = li.querySelector('a[href*="/vehicles/"]'); if (!a) return;
+      const vid = +((a.getAttribute('href').match(/vehicles\/(\d+)/) || [])[1]); if (!vid) return;
+      const dn = swDone.get(vid);
+      if (!SWI[vid] && dn && dn.t > now - 1800e3) { // alte Meldung, Fahrzeug längst weiter: blass darstellen und markieren
+        li.style.opacity = '.4';
+        let sp = li.querySelector('.lssbot-swi');
+        if (!sp) { sp = document.createElement('span'); sp.className = 'lssbot-swi'; sp.style.cssText = 'margin-left:6px;font-size:11px;white-space:nowrap'; li.appendChild(sp); }
+        sp.textContent = `✓ erledigt${dn.fms ? ' (jetzt Status ' + dn.fms + ')' : ''}`; sp.title = 'Alte Funkmeldung – das Fahrzeug hat keinen Sprechwunsch mehr.'; sp.style.color = '#9ccc65'; sp.style.fontWeight = '';
+        return;
+      }
+      li.style.opacity = '';
+      present.add(vid);
+      const e = SWI[vid] || swSeen(vid, 0, false);
+      delete e.g;
+      if (!e.u) swOwnerQ.add(vid);
+      if (!e.cap) e.cap = (a.textContent || '').trim();
+      if (!S.swAnzeige) return;
+      const min = Math.max(0, Math.floor((now - e.t) / 60e3));
+      let sp = li.querySelector('.lssbot-swi');
+      if (!sp) { sp = document.createElement('span'); sp.className = 'lssbot-swi'; sp.style.cssText = 'margin-left:6px;font-size:11px;white-space:nowrap'; li.appendChild(sp); }
+      sp.textContent = `👤 ${e.u || '…'} · ⏱ ${e.x ? '≥ ' : ''}${swDur(min)}`;
+      sp.title = e.x ? 'War beim Laden der Seite schon offen – die echte Wartezeit ist länger.' : 'offen seit ' + new Date(e.t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) + ' Uhr';
+      sp.style.color = min >= 60 ? '#ef4444' : min >= 30 ? '#f59e0b' : '';
+      sp.style.fontWeight = min >= 30 ? '700' : '';
+    });
+    // nicht mehr in der Liste: nach 10 Min. vergessen (kurzes Verschwinden, z. B. beim Neuaufbau der Liste, schadet nicht)
+    Object.keys(SWI).forEach((k) => { if (present.has(+k)) return; const e = SWI[k]; if (e.fms === 5 && now - (e.chk || 0) < 300e3) return; e.g = e.g || now; if (now - e.g > 600e3) delete SWI[k]; });
+    if (now - swSavedAt > 30e3) { swSavedAt = now; lsSet('lssbot_swinfo', SWI); }
+  }
+  // Fahrzeugseite lesen: Besitzer, Status, Einsatz und ob du entlassen darfst (nur wenn der Besitzer offline ist)
+  async function swReadVehicle(vid) {
+    const e = SWI[vid]; if (!e) return;
+    const d = P(await getText('/vehicles/' + vid));
+    e.chk = Date.now();
+    const fmsTxt = ((d.querySelector('#vehicle-attr-fms') || {}).textContent || '').trim();
+    e.fms = +((fmsTxt.match(/\d+/) || [])[0] || 0);
+    const row = [...d.querySelectorAll('tr, dt, div')].find((x) => /^\s*Besitzer\b/.test(x.textContent || '') && x.querySelector('a[href*="/profile/"]'));
+    const own = (row || d).querySelector('a[href*="/profile/"]'); if (own) e.u = own.textContent.trim();
+    const rel = [...d.querySelectorAll('a[href]')].find((a) => new RegExp(`/vehicles/${vid}/(patient|gefangener)/-1$`).test(a.getAttribute('href')));
+    e.rel = rel ? rel.getAttribute('href') : '';
+    e.relTxt = rel ? rel.textContent.trim().replace(/\s+/g, ' ') : '';
+    e.msg = [...d.querySelectorAll('.alert')].map((x) => x.textContent.trim().replace(/\s+/g, ' ')).join(' ').slice(0, 160);
+    const m = [...d.querySelectorAll('a[href*="/missions/"]')].find((a) => /\/missions\/\d+$/.test(a.getAttribute('href')));
+    e.mid = m ? +m.getAttribute('href').match(/(\d+)$/)[1] : (e.mid || 0); e.mis = m ? m.textContent.trim() : (e.mis || '');
+    const h1 = d.querySelector('h1'); if (h1 && h1.textContent.trim()) e.cap = h1.textContent.trim().replace(/\s+/g, ' ');
+    if (e.fms && e.fms !== 5) { delete SWI[vid]; swDone.set(vid, { t: Date.now(), fms: e.fms }); } // längst erledigt – alte Meldung im Funk
+  }
+  async function swOwners() {
+    if (swOwnerBusy || !(S.swAnzeige || S.swAdmin)) return;
+    swOwnerBusy = true;
+    try {
+      if (!Object.keys(VB_USERS).length && Date.now() - swUsersAt > 600e3) {
+        swUsersAt = Date.now();
+        try { const j = await getJSON('/api/allianceinfo'); (j.users || []).forEach((x) => { if (x && x.id != null) VB_USERS[x.id] = x.name; }); } catch (e) {}
+      }
+      // ohne Admin-Fenster: nur fehlende Besitzer nachschlagen; mit Fenster: alle offenen regelmäßig prüfen (älteste Prüfung zuerst)
+      const now = Date.now();
+      const due = S.swAdmin
+        ? Object.keys(SWI).map(Number).filter((v) => now - (SWI[v].chk || 0) > (SWI[v].rel ? 60e3 : 120e3)).sort((a, b) => (SWI[a].chk || 0) - (SWI[b].chk || 0))
+        : [...swOwnerQ].filter((v) => SWI[v] && !SWI[v].u);
+      swOwnerQ.clear();
+      for (const vid of due.slice(0, 12)) {
+        const e = SWI[vid]; if (!e) continue;
+        if (!S.swAdmin && e.uid && VB_USERS[e.uid]) { e.u = VB_USERS[e.uid]; continue; }
+        try { await swReadVehicle(vid); } catch (err) {}
+        await sleep(400);
+      }
+    } finally { swOwnerBusy = false; }
+    swRender(); renderSwAdmin();
+  }
+  // ---------- Fenster „Sprechwünsche“ (neben dem Bot) ----------
+  let swRoot = null, swBulkArm = 0; const swUi = lsGet('lssbot_swadmin_ui', { open: true });
+  async function swRelease(vid) {
+    const e = SWI[vid]; if (!e || !e.rel) return false;
+    try { await getText(e.rel, true); } catch (err) { return false; }
+    await sleep(600);
+    try { await swReadVehicle(vid); } catch (err) {}
+    const ok = !SWI[vid] || SWI[vid].fms !== 5;
+    log(ok ? `Sprechwunsch-Admin: ${e.cap || vid} von ${e.u || '?'} entlassen` : `Sprechwunsch-Admin: ${e.cap || vid} – Entlassen hat nicht geklappt`, ok ? 'fr' : 'warn');
+    if (ok) { delete SWI[vid]; swDone.set(vid, { t: Date.now(), fms: 0 }); }
+    return ok;
+  }
+  function renderSwAdmin() {
+    if (!S.swAdmin) { if (swRoot) swRoot.host.style.display = 'none'; return; }
+    if (swActing) return; // während des Entlassens nicht neu zeichnen
+    if (!swRoot) {
+      const host = document.createElement('div'); host.id = 'lssbot-swadmin'; host.style.cssText = 'position:fixed;z-index:99997;';
+      document.body.appendChild(host); swRoot = host.attachShadow({ mode: 'open' });
+    }
+    const host = swRoot.host; host.style.display = '';
+    // neben das Bot-Fenster setzen (rechts davon, sonst links)
+    try {
+      const r = ui.wrap.getBoundingClientRect(); const W = 360;
+      const left = r.right + 8 + W < innerWidth ? r.right + 8 : Math.max(8, r.left - W - 8);
+      host.style.left = Math.round(left) + 'px'; host.style.top = Math.max(8, Math.round(r.top)) + 'px';
+    } catch (err) { host.style.right = '400px'; host.style.top = '60px'; }
+    const e = (v) => String(v == null ? '' : v).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
+    const now = Date.now();
+    const list = Object.entries(SWI).map(([k, x]) => [+k, x]).filter(([, x]) => x.fms === 5 || !x.chk).sort((a, b) => a[1].t - b[1].t);
+    const open = list.filter(([, x]) => x.fms === 5), unchecked = list.length - open.length;
+    const relN = open.filter(([, x]) => x.rel).length;
+    const oldN = [...swDone.values()].filter((d) => d.t > now - 1800e3).length;
+    const dur = (x) => (x.x ? '≥ ' : '') + swDur(Math.max(0, Math.floor((now - x.t) / 60e3)));
+    const col = (x) => { const m = (now - x.t) / 60e3; return m >= 60 ? '#ef4444' : m >= 30 ? '#f59e0b' : '#9fb3c8'; };
+    if (swBulkArm && now - swBulkArm > 8000) swBulkArm = 0;
+    swRoot.innerHTML = `<style>
+      .w{width:360px;font:12px/1.35 system-ui,sans-serif;color:#e8eef5;background:#16202b;border:1px solid #2f6db5;border-radius:8px;box-shadow:0 4px 18px #0008;overflow:hidden}
+      .hd{display:flex;align-items:center;gap:6px;padding:6px 8px;background:#1d2a38;cursor:pointer;font-weight:600}
+      .n{background:${open.length ? '#2f6db5' : '#2e7d32'};border-radius:9px;padding:0 7px;font-size:11px}.sp{flex:1}
+      .bd{max-height:60vh;overflow:auto;padding:6px 8px}.it{border-bottom:1px solid #2a3a4c;padding:5px 0}
+      .it b{color:#fff}.c{color:#9fb3c8}.bt{display:flex;gap:5px;margin-top:4px;flex-wrap:wrap;align-items:center}
+      button{font:11px system-ui;border:0;border-radius:4px;padding:3px 7px;cursor:pointer;background:#2f4a66;color:#fff}
+      button.r{background:#c0392b}button.g{background:#3b4a5a}button:disabled{opacity:.5;cursor:default}
+      .on{color:#7f93a8;font-size:11px}.ok{color:#9ccc65;padding:4px 0}
+      .ft{color:#7f93a8;font-size:10.5px;padding:6px 8px;border-top:1px solid #2a3a4c}
+    </style><div class="w"><div class="hd" id="tg">📻 Sprechwünsche <span class="n">${open.length}</span>${relN ? `<span class="n" style="background:#c0392b">${relN} entlassbar</span>` : ''}<span class="sp"></span><span title="jetzt prüfen" id="rf">⟳</span><span>${swUi.open ? '▾' : '▸'}</span></div>
+    ${swUi.open ? `<div class="bd">
+      ${relN > 1 ? `<div class="bt" style="margin-bottom:6px"><button class="r" id="bulk">${swBulkArm ? `Sicher? Alle ${relN} entlassen` : `Alle ${relN} (Besitzer offline) entlassen`}</button></div>` : ''}
+      ${open.length ? open.map(([vid, x]) => `<div class="it"><b>${e(x.u || '…')}</b> · ${e(x.cap || vid)} <span style="color:${col(x)};font-weight:${(now - x.t) / 60e3 >= 30 ? 700 : 400}">⏱ ${dur(x)}</span>
+        ${x.mis ? `<div class="c">${e(x.mis)}</div>` : ''}
+        <div class="bt">${x.rel ? `<button class="r" data-rel="${vid}">🏥 ${e(x.relTxt || 'Entlassen')}</button>` : `<span class="on">Besitzer online – muss selbst</span>`}
+        <button data-v="${vid}">↗ Fahrzeug</button>${x.mid ? `<button class="g" data-m="${x.mid}">↗ Einsatz</button>` : ''}</div></div>`).join('') : `<div class="ok">${unchecked ? 'Prüfe ' + unchecked + ' Meldungen aus dem Funk …' : 'Keine offenen Verbands-Sprechwünsche.'}${oldN ? ` <span class="on">(${oldN} alte Funkmeldungen geprüft – Fahrzeuge längst weiter, im Funk blass markiert)</span>` : ''}</div>`}
+      ${open.length && unchecked ? `<div class="on" style="padding-top:4px">noch ${unchecked} Meldungen aus dem Funk ungeprüft …</div>` : ''}
+    </div><div class="ft">Älteste zuerst. Entlassen geht nur, wenn der Besitzer offline ist (Patient/Gefangener ohne Transport). Alte Funkmeldungen ohne Status 5 werden ausgeblendet.</div>` : ''}</div>`;
+    const q = (sel) => [...swRoot.querySelectorAll(sel)];
+    swRoot.getElementById('tg').onclick = (ev) => {
+      if (ev.target && ev.target.id === 'rf') { Object.values(SWI).forEach((x) => { x.chk = 0; }); swOwners().catch(() => {}); return; }
+      swUi.open = !swUi.open; lsSet('lssbot_swadmin_ui', swUi); renderSwAdmin();
+    };
+    const lb = (url) => { try { (UW.lightboxOpen || window.lightboxOpen)(url); } catch (err) { window.open(url, '_blank'); } };
+    q('[data-v]').forEach((b) => { b.onclick = () => lb('/vehicles/' + b.dataset.v); });
+    q('[data-m]').forEach((b) => { b.onclick = () => lb('/missions/' + b.dataset.m); });
+    q('[data-rel]').forEach((b) => { b.onclick = async () => { swActing = true; b.disabled = true; b.textContent = '…'; try { await swRelease(+b.dataset.rel); } finally { swActing = false; } renderSwAdmin(); }; });
+    const bulk = swRoot.getElementById('bulk');
+    if (bulk) bulk.onclick = async () => {
+      if (!swBulkArm) { swBulkArm = Date.now(); renderSwAdmin(); return; }
+      swBulkArm = 0; bulk.disabled = true; swActing = true;
+      const ids = open.filter(([, x]) => x.rel).map(([v]) => v); let n = 0;
+      try { for (const v of ids) { bulk.textContent = `entlasse ${++n}/${ids.length} …`; await swRelease(v); await sleep(500); } } finally { swActing = false; }
+      renderSwAdmin();
+    };
   }
   function installHooks() {
     hookFn('radioMessage', (t) => {
@@ -4903,6 +5084,8 @@
       ['wacheWidget', 'Fenster „Zu früh“ anzeigen', 'bool', 'unten links, mit Knöpfen Hinweis / ignorieren'],
       ['schnellAntworten', 'Rückmelde-Knöpfe im Einsatz', 'bool', 'ELW ab …, Fehlt noch, Danke … – füllt nur das Feld'],
 
+      ['swAdmin', 'Sprechwunsch-Admin-Fenster', 'bool', 'eigenes Fenster neben dem Bot: alle offenen Verbands-Sprechwünsche mit Besitzer und Wartezeit; ist der Besitzer offline, kannst du den Patienten dort entlassen'],
+      ['swAnzeige', 'Sprechwünsche: Besitzer & Wartezeit', 'bool', 'zeigt bei [Verband]-Sprechwünschen im Funk, wem das Fahrzeug gehört und wie lange der Wunsch schon offen ist'],
       ['swRueckmeldung', 'Geplante Einsätze: Rückmeldung im Einsatz', 'bool', '„Meine Fahrzeuge kommen ca. 30 Min. vor Beginn“ – nicht im Verbandschat'],
 
 
@@ -5113,7 +5296,7 @@ table.rep td:first-child,table.rep th:first-child{text-align:left;color:#cbd5e1}
     place(pos);
     wrap.innerHTML = `
 <div class="panel">
-  <div class="head"><div class="logo">🚒</div><div class="title">LSS-Survivor <span class="ver" style="font-size:10px;font-weight:400;opacity:.6">v${(typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.3'}</span><small class="sub">bereit</small></div><span class="pill test">TEST</span><button class="icon wide-btn" title="Breit / schmal (Alt+Shift+W)">↔</button><button class="icon min" title="Minimieren">–</button></div>
+  <div class="head"><div class="logo">🚒</div><div class="title">LSS-Survivor <span class="ver" style="font-size:10px;font-weight:400;opacity:.6">v${(typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.7'}</span><small class="sub">bereit</small></div><span class="pill test">TEST</span><button class="icon wide-btn" title="Breit / schmal (Alt+Shift+W)">↔</button><button class="icon min" title="Minimieren">–</button></div>
   <div class="tabs"><button class="tab on" data-t="ov">Übersicht</button><button class="tab" data-t="eins">Einsätze</button><button class="tab" data-t="alm">Alarmiert</button><button class="tab" data-t="pers">Personal</button><button class="tab" data-t="kauf">Einkauf</button><button class="tab" data-t="ana">Analyse</button><button class="tab" data-t="log">Protokoll</button><button class="tab" data-t="set">⚙︎</button></div>
   <div class="body">
     <div class="pane" data-p="ov">
@@ -5156,7 +5339,7 @@ table.rep td:first-child,table.rep th:first-child{text-align:left;color:#cbd5e1}
     </div></div>
   </div>
 </div>
-<div class="mini"><div class="logo">🚒</div><span class="mini-txt">LSS-Survivor <span style="font-size:9px;opacity:.6">v${(typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.3'}</span></span><span class="dot"></span></div>`;
+<div class="mini"><div class="logo">🚒</div><span class="mini-txt">LSS-Survivor <span style="font-size:9px;opacity:.6">v${(typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.7'}</span></span><span class="dot"></span></div>`;
     root.appendChild(wrap);
     // Fenster nie außerhalb des Bildschirms (Touch-Verschieben, Drehen, kleineres Display)
     const fitScreen = () => { try { const r = wrap.getBoundingClientRect(); const W = window.innerWidth, H = window.innerHeight; if (!r.width || r.right < 60 || r.bottom < 40 || r.left > W - 60 || r.top > H - 40) { const d = { right: 18, bottom: 18 }; place(d); lsSet('lssbot_pos', d); } } catch (e) {} };
@@ -5264,7 +5447,7 @@ table.rep td:first-child,table.rep th:first-child{text-align:left;color:#cbd5e1}
     const GROUPS = [
       ['⭐ Wichtigste', ['profil', 'spielgebiet', 'alarmieren', 'verbandFR', 'verbandTeilen', 'nachtModus', 'kaufVorschau', 'engpassKauf', 'umziehen', 'testmodus']],
       ['🚒 Alarmierung', ['nurKomplett', 'lukrativZuerst', 'maxEntfernungKm', 'nachladen', 'nachladenMaxKm', 'nefAb', 'rthAb', 'optionaleAb', 'abziehen', 'abziehenMin', 'swVorlaufS', 'swFrueh', 'swPufferMin', 'swMaxVorlaufMin', 'swFehltMeldung', 'transporte', 'khFachabteilung', 'gefangeneEntlassen', 'status6Zurueck', 'ignorierteFahrzeuge', 'ignorierteEinsatztypen', 'eigeneBegriffe']],
-      ['🤝 Verband & Freigaben', ['bonusTage', 'bonusBis', 'teilenMinCredits', 'teilenNachMin', 'teilenEigeneFzg', 'teilenMaxProStd', 'teilenAuffuellenMin', 'teilenSW', 'swRueckmeldung', 'verbandMinCredits', 'frMaxKm', 'frTypen', 'frAlleTypen', 'lueckenFueller', 'lueckeMax', 'verbandPumpen', 'lehrgangTeilen']],
+      ['🤝 Verband & Freigaben', ['bonusTage', 'bonusBis', 'teilenMinCredits', 'teilenNachMin', 'teilenEigeneFzg', 'teilenMaxProStd', 'teilenAuffuellenMin', 'teilenSW', 'swAdmin', 'swAnzeige', 'swRueckmeldung', 'verbandMinCredits', 'frMaxKm', 'frTypen', 'frAlleTypen', 'lueckenFueller', 'lueckeMax', 'verbandPumpen', 'lehrgangTeilen']],
       ['🛒 Einkauf & Ausbau', ['creditReserve', 'kaufMaxTag', 'kaufAutoBis', 'bauAutoBis', 'kaufMaxKm', 'engpassSchwelle', 'engpassResetStart', 'engpassAusbau', 'engpassNeubau', 'erweiterungenAktivieren', 'wacheAusbauen', 'ausbau', 'fahrzeugkauf', 'vorlagen', 'maxKaeufeProDurchlauf', 'ungenutztTage', 'umzugMax', 'anhaengerKoppeln']],
       ['👥 Personal & Schulen', ['autoWerben', 'sollAnheben', 'personalAusgleich', 'ausgleichMax', 'fertigMeldungen', 'creditsSchutz', 'eventModus', 'segElwAb', 'segElwKm', 'autoZuweisung', 'besatzungTauschen', 'sparBesatzung', 'umsetzen', 'autoAusbildung', 'volleKlassen', 'klassenraeume', 'verbandLehrgaenge', 'verbandLehrgangMaxCr', 'verbandMaxProLehrgang']],
       ['📊 Wächter & Bericht', ['berichtUhr', 'regelWaechter', 'regelVerband', 'wacheWidget', 'schnellAntworten', 'benachrichtigen', 'notifyMinCredits', 'belohnungen']],
@@ -5440,7 +5623,9 @@ table.rep td:first-child,table.rep th:first-child{text-align:left;color:#cbd5e1}
         }
       } else if (x.kind === 'neu' && x.bt != null && x.lat != null) { // Engpass-Neubau aus der Vorschau
         const form = await rbPrices(); const pr = form.prices[+x.bt];
-        if (!pr || !pr.price) why = 'Gebäudeart gerade nicht baubar';
+        const there = (await getJSON('/api/buildings')).find((b) => b.building_type === +x.bt && haversine(b.latitude, b.longitude, +x.lat, +x.lon) < 300);
+        if (there) { ok = true; log(`Freigabe: „${there.caption}“ steht dort schon – Vorschlag erledigt, nicht noch einmal gebaut`, 'info'); }
+        else if (!pr || !pr.price) why = 'Gebäudeart gerade nicht baubar';
         else if (cr - pr.price < (+S.creditReserve || 0)) why = `zu wenig Credits (Reserve ${fmt(S.creditReserve)})`;
         else {
           log(`Freigabe: baue neues Gebäude „${x.name}“ (${fmt(pr.price)} Cr)${S.testmodus ? ' (Test)' : ''}`, 'buy');
@@ -5696,6 +5881,7 @@ table.rep td:first-child,table.rep th:first-child{text-align:left;color:#cbd5e1}
   (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window).LSSBot = { start, stop, personalJetzt: async () => { if (!Object.keys(GD.vehicleTypes || {}).length) await refreshData(); Object.keys(staffSkip).forEach((k) => delete staffSkip[k]); const v = await getJSON('/api/vehicles'); const z = await assignStaff(v, true, 200); const a = await trainStaff(v, true); return { zugewiesen: z, inAusbildung: a }; }, settings: () => S, backupNow, exportSettings: settingsExport, set: (o) => { Object.assign(S, o); save(); rebuildTypeLimits(); syncFields(); updateUI(); }, _internals: { needTest: (txt) => { const r = splitMissing(txt); return { sp: r.sp, items: r.items.map(([n, c, h]) => { const k = captionToKey(c); return [n, c, !!h, k || '??', k ? (h ? Math.ceil(n / headCap(k)) : n) : 0]; }) }; }, unlockAnalysis, moveTick: (f) => moveTick(lastApiVehicles, f), renderAnalyse, ERTRAG, GAPS, VBENG, shareAllowed, engpassAusbau, ENG, ENGC, ENGPOS, ENGPTS, engHot, parseMissionPage, splitMissing, computeNeeds, select, captionToKey, GD, ENG, STAT, rbMissing, haversine, rbStatus, st, reserved } };
 
   buildUI();
+  setInterval(() => { try { swHook(); swRender(); swOwners(); renderSwAdmin(); } catch (e) {} }, 5000); // Sprechwunsch-Anzeige läuft auch bei gestopptem Bot
   log('Bereit. Im Testmodus starten und das Protokoll prüfen.');
   if (S.autostart && lsGet('lssbot_running', 0)) start(true);
 })();
