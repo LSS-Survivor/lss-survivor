@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS-Survivor
 // @namespace    lss-survivor
-// @version      3.0.7
+// @version      3.0.8
 // @description  Zusatzskript für leitstellenspiel.de: Alarmierung, Verband-First-Responder, Sprechwünsche, Belohnungen, Einkauf und Realbau (echte Wachen aus OpenStreetMap)
 // @author       LSS-Survivor
 // @homepageURL  https://github.com/LSS-Survivor/lss-survivor
@@ -116,6 +116,7 @@
     // Coins
     // Verband
     verbandFR: false,
+    einKlickAlarm: false,  // Alarm-Knopf in der Einsatzliste schickt direkt das Nötige (Umschalt+Klick öffnet das Fenster wie gewohnt)
     swAnzeige: true,
     swAdmin: false,        // Fenster „Sprechwünsche“ neben dem Bot: offene Verbands-Sprechwünsche prüfen und – wenn der Besitzer offline ist – entlassen       // [Verband]-Sprechwünsche im Funk: Besitzer und Wartezeit anzeigen (für Sprechwunsch-Admins)
     lueckenFueller: true,  // geteilte Einsätze anderer, denen nur noch 1–2 Fahrzeuge fehlen: genau diese schicken (ELW/FüKw erst nach angekündigter Endzeit)
@@ -601,7 +602,7 @@
   function splitMissing(text) {
     const items = [], sp = { wasser: 0, schaum: 0, personal: 0, thw: 0, gefangene: 0, pumpe: 0 };
     if (!text) return { items, sp };
-    const AMOUNT = /(?<![\w-])(\d[\d.]*)\s*(?:l\.?\s*)?(Wasser|Sonderlöschmittel|Schaum)/g; // nicht „GW-L2 Wasser“ (Fahrzeugname)
+    const AMOUNT = /(?<![\w-])(\d[\d.]*)\s*(?:l\.?\s*)?(Wasser|Sonderlöschmittel|Schaum)(?![A-Za-zÄÖÜäöüß])/g; // nicht „GW-L2 Wasser“ (Fahrzeugname), nicht „3 Wasserwerfer“
     for (let section of text.replace(/\s+/g, ' ').split('|')) {
       section = section.trim(); if (!section) continue;
       if (/Gefangene sollen abtransportiert/i.test(section)) { sp.gefangene = 1; continue; } // Gefangene vor Ort, Transportplatz fehlt
@@ -619,7 +620,7 @@
       if (label.includes('fehlt') && !label.includes('fahrzeug') && !label.includes('personal')) continue;
       body = body.split(/(?:\.\s+|\s)(?:Wir benötigen|Benötigtes Wasser)/)[0].trim().replace(/\.$/, '');
       body.split(/,\s*/).forEach((ch) => {
-        ch = ch.trim().replace(/\.$/, ''); if (!ch || /(?<![\w-])(\d[\d.]*)\s*(?:l\.?\s*)?(Wasser|Sonderlöschmittel|Schaum)/.test(ch)) return;
+        ch = ch.trim().replace(/\.$/, ''); if (!ch || /(?<![\w-])(\d[\d.]*)\s*(?:l\.?\s*)?(Wasser|Sonderlöschmittel|Schaum)(?![A-Za-zÄÖÜäöüß])/.test(ch)) return;
         const m = ch.match(/^(\d+)\s*x?\s+(.+)$/);
         const n = m ? +m[1] : 1, name = m ? m[2].trim() : ch;
         if (/Feuerwehr(leute|mann|frau)/.test(name)) { sp.personal = Math.max(sp.personal, n); return; }
@@ -3170,7 +3171,7 @@
   const SECRET_RX = /^(pushTelegramToken|pushTelegramChat|pushDiscord|pushNtfy|pushPushover.*)$|token|webhook|secret|passw|apikey/i;
   async function diagnose() {
     const L = [];
-    const ver = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.7';
+    const ver = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.8';
     const P2 = (n) => String(n).padStart(2, '0');
     const now = new Date();
     L.push(`LSS-Survivor Diagnose · v${ver} · ${now.toLocaleString('de-DE')}`);
@@ -4014,10 +4015,18 @@
     }
     const host = swRoot.host; host.style.display = '';
     // neben das Bot-Fenster setzen (rechts davon, sonst links)
+    let swMaxH = '60vh', swDockH = 0;
     try {
-      const r = ui.wrap.getBoundingClientRect(); const W = 360;
-      const left = r.right + 8 + W < innerWidth ? r.right + 8 : Math.max(8, r.left - W - 8);
-      host.style.left = Math.round(left) + 'px'; host.style.top = Math.max(8, Math.round(r.top)) + 'px';
+      const mo = document.getElementById('map');
+      if (ui.isDocked && ui.isDocked() && mo) { // angedockt: rechter Teil der Kartenkachel, gleiche Höhe wie die anderen Kacheln
+        const r = mo.getBoundingClientRect();
+        host.style.left = Math.round(r.right - 360) + 'px'; host.style.top = Math.round(r.top) + 'px'; host.style.zIndex = '5';
+        const mi = document.getElementById('missions'); swDockH = Math.round(Math.max(r.height, mi && mi.offsetParent ? mi.getBoundingClientRect().bottom - r.top : 0));
+      } else {
+        const r = ui.wrap.getBoundingClientRect(); const W = 360;
+        const left = r.right + 8 + W < innerWidth ? r.right + 8 : Math.max(8, r.left - W - 8);
+        host.style.left = Math.round(left) + 'px'; host.style.top = Math.max(8, Math.round(r.top)) + 'px'; host.style.zIndex = '99997';
+      }
     } catch (err) { host.style.right = '400px'; host.style.top = '60px'; }
     const e = (v) => String(v == null ? '' : v).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
     const now = Date.now();
@@ -4031,15 +4040,17 @@
     swRoot.innerHTML = `<style>
       .w{width:360px;font:12px/1.35 system-ui,sans-serif;color:#e8eef5;background:#16202b;border:1px solid #2f6db5;border-radius:8px;box-shadow:0 4px 18px #0008;overflow:hidden}
       .hd{display:flex;align-items:center;gap:6px;padding:6px 8px;background:#1d2a38;cursor:pointer;font-weight:600}
+      .w.dk{box-sizing:border-box;height:${swDockH}px;display:flex;flex-direction:column;background:#151f2b;border-color:#2a3b50;border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.45)}
+      .w.dk .hd{background:#1b2838;border-bottom:1px solid #2a3b50;padding:10px 12px;font-size:13px;cursor:default}.w.dk .bd{flex:1;max-height:none}
       .n{background:${open.length ? '#2f6db5' : '#2e7d32'};border-radius:9px;padding:0 7px;font-size:11px}.sp{flex:1}
-      .bd{max-height:60vh;overflow:auto;padding:6px 8px}.it{border-bottom:1px solid #2a3a4c;padding:5px 0}
+      .bd{max-height:${swMaxH};overflow:auto;padding:6px 8px}.it{border-bottom:1px solid #2a3a4c;padding:5px 0}
       .it b{color:#fff}.c{color:#9fb3c8}.bt{display:flex;gap:5px;margin-top:4px;flex-wrap:wrap;align-items:center}
       button{font:11px system-ui;border:0;border-radius:4px;padding:3px 7px;cursor:pointer;background:#2f4a66;color:#fff}
       button.r{background:#c0392b}button.g{background:#3b4a5a}button:disabled{opacity:.5;cursor:default}
       .on{color:#7f93a8;font-size:11px}.ok{color:#9ccc65;padding:4px 0}
       .ft{color:#7f93a8;font-size:10.5px;padding:6px 8px;border-top:1px solid #2a3a4c}
-    </style><div class="w"><div class="hd" id="tg">📻 Sprechwünsche <span class="n">${open.length}</span>${relN ? `<span class="n" style="background:#c0392b">${relN} entlassbar</span>` : ''}<span class="sp"></span><span title="jetzt prüfen" id="rf">⟳</span><span>${swUi.open ? '▾' : '▸'}</span></div>
-    ${swUi.open ? `<div class="bd">
+    </style><div class="w${swDockH ? ' dk' : ''}"><div class="hd" id="tg">📻 Sprechwünsche <span class="n">${open.length}</span>${relN ? `<span class="n" style="background:#c0392b">${relN} entlassbar</span>` : ''}<span class="sp"></span><span title="jetzt prüfen" id="rf">⟳</span>${swDockH ? '' : `<span>${swUi.open ? '▾' : '▸'}</span>`}</div>
+    ${swUi.open || swDockH ? `<div class="bd">
       ${relN > 1 ? `<div class="bt" style="margin-bottom:6px"><button class="r" id="bulk">${swBulkArm ? `Sicher? Alle ${relN} entlassen` : `Alle ${relN} (Besitzer offline) entlassen`}</button></div>` : ''}
       ${open.length ? open.map(([vid, x]) => `<div class="it"><b>${e(x.u || '…')}</b> · ${e(x.cap || vid)} <span style="color:${col(x)};font-weight:${(now - x.t) / 60e3 >= 30 ? 700 : 400}">⏱ ${dur(x)}</span>
         ${x.mis ? `<div class="c">${e(x.mis)}</div>` : ''}
@@ -4050,6 +4061,7 @@
     const q = (sel) => [...swRoot.querySelectorAll(sel)];
     swRoot.getElementById('tg').onclick = (ev) => {
       if (ev.target && ev.target.id === 'rf') { Object.values(SWI).forEach((x) => { x.chk = 0; }); swOwners().catch(() => {}); return; }
+      if (swDockH) return; // angedockt immer offen
       swUi.open = !swUi.open; lsSet('lssbot_swadmin_ui', swUi); renderSwAdmin();
     };
     const lb = (url) => { try { (UW.lightboxOpen || window.lightboxOpen)(url); } catch (err) { window.open(url, '_blank'); } };
@@ -5084,6 +5096,7 @@
       ['wacheWidget', 'Fenster „Zu früh“ anzeigen', 'bool', 'unten links, mit Knöpfen Hinweis / ignorieren'],
       ['schnellAntworten', 'Rückmelde-Knöpfe im Einsatz', 'bool', 'ELW ab …, Fehlt noch, Danke … – füllt nur das Feld'],
 
+      ['einKlickAlarm', 'Ein-Klick-Alarm', 'bool', 'Der „Alarm“-Knopf in der Einsatzliste schickt sofort alles Nötige. Geht es nicht komplett, kommt eine Meldung mit dem, was fehlt. Umschalt+Klick öffnet das Einsatzfenster wie gewohnt'],
       ['swAdmin', 'Sprechwunsch-Admin-Fenster', 'bool', 'eigenes Fenster neben dem Bot: alle offenen Verbands-Sprechwünsche mit Besitzer und Wartezeit; ist der Besitzer offline, kannst du den Patienten dort entlassen'],
       ['swAnzeige', 'Sprechwünsche: Besitzer & Wartezeit', 'bool', 'zeigt bei [Verband]-Sprechwünschen im Funk, wem das Fahrzeug gehört und wie lange der Wunsch schon offen ist'],
       ['swRueckmeldung', 'Geplante Einsätze: Rückmeldung im Einsatz', 'bool', '„Meine Fahrzeuge kommen ca. 30 Min. vor Beginn“ – nicht im Verbandschat'],
@@ -5130,6 +5143,7 @@
 
   const CSS = `
 :host{all:initial}
+.dock .panel{width:var(--dw)!important;height:var(--dh);box-sizing:border-box;overflow:auto;border-radius:10px;backdrop-filter:none;-webkit-backdrop-filter:none;background:#151f2b;border:1px solid #2a3b50;box-shadow:0 4px 18px rgba(0,0,0,.45)}.dock .head{position:sticky;top:0;z-index:3;background:#1b2838;border-bottom:1px solid #2a3b50}.dock .tabs{background:#151f2b}.dock .log{height:calc(var(--dh) - 240px)}.dock .set,.dock .report,.dock .bau{max-height:calc(var(--dh) - 200px)}.dock .wide-btn{display:none}.dock.collapsed .panel{display:block!important}.dock.collapsed .mini{display:none!important}
 .wide .panel{width:760px}.wide .set{max-height:68vh}.wide .log{height:62vh}.wide .report,.wide .bau{max-height:68vh}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
 .wide .tiles{grid-template-columns:repeat(4,1fr)}
@@ -5296,7 +5310,7 @@ table.rep td:first-child,table.rep th:first-child{text-align:left;color:#cbd5e1}
     place(pos);
     wrap.innerHTML = `
 <div class="panel">
-  <div class="head"><div class="logo">🚒</div><div class="title">LSS-Survivor <span class="ver" style="font-size:10px;font-weight:400;opacity:.6">v${(typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.7'}</span><small class="sub">bereit</small></div><span class="pill test">TEST</span><button class="icon wide-btn" title="Breit / schmal (Alt+Shift+W)">↔</button><button class="icon min" title="Minimieren">–</button></div>
+  <div class="head"><div class="logo">🚒</div><div class="title">LSS-Survivor <span class="ver" style="font-size:10px;font-weight:400;opacity:.6">v${(typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.8'}</span><small class="sub">bereit</small></div><span class="pill test">TEST</span><button class="icon wide-btn" title="Breit / schmal (Alt+Shift+W)">↔</button><button class="icon min" title="Minimieren">–</button></div>
   <div class="tabs"><button class="tab on" data-t="ov">Übersicht</button><button class="tab" data-t="eins">Einsätze</button><button class="tab" data-t="alm">Alarmiert</button><button class="tab" data-t="pers">Personal</button><button class="tab" data-t="kauf">Einkauf</button><button class="tab" data-t="ana">Analyse</button><button class="tab" data-t="log">Protokoll</button><button class="tab" data-t="set">⚙︎</button></div>
   <div class="body">
     <div class="pane" data-p="ov">
@@ -5339,11 +5353,28 @@ table.rep td:first-child,table.rep th:first-child{text-align:left;color:#cbd5e1}
     </div></div>
   </div>
 </div>
-<div class="mini"><div class="logo">🚒</div><span class="mini-txt">LSS-Survivor <span style="font-size:9px;opacity:.6">v${(typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.7'}</span></span><span class="dot"></span></div>`;
+<div class="mini"><div class="logo">🚒</div><span class="mini-txt">LSS-Survivor <span style="font-size:9px;opacity:.6">v${(typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.8'}</span></span><span class="dot"></span></div>`;
     root.appendChild(wrap);
     // Fenster nie außerhalb des Bildschirms (Touch-Verschieben, Drehen, kleineres Display)
     const fitScreen = () => { try { const r = wrap.getBoundingClientRect(); const W = window.innerWidth, H = window.innerHeight; if (!r.width || r.right < 60 || r.bottom < 40 || r.left > W - 60 || r.top > H - 40) { const d = { right: 18, bottom: 18 }; place(d); lsSet('lssbot_pos', d); } } catch (e) {} };
     setTimeout(fitScreen, 300); setTimeout(fitScreen, 2000);
+    // Andocken: blendet das Design-Skript „LSS Modern“ die Karte aus (Klasse lssmod-nomap), sitzt das Bot-Fenster fest an ihrer Stelle
+    let dockWas = false;
+    const dockTick = () => {
+      try {
+        const mo = document.getElementById('map'); // Karte ist nur unsichtbar – ihr Platz ist genau die Kachel
+        const on = document.documentElement.classList.contains('lssmod-nomap') && mo && mo.offsetParent !== null && mo.getBoundingClientRect().width > 300;
+        if (!on) { if (dockWas) { dockWas = false; wrap.classList.remove('dock'); wrap.style.zIndex = ''; wrap.classList.toggle('wide', !!lsGet('lssbot_wide', false)); place(lsGet('lssbot_pos', { right: 18, bottom: 18 })); fitScreen(); } return; }
+        const r = mo.getBoundingClientRect(); const sw = S.swAdmin ? 370 : 0; // Sprechwunsch-Fenster rechts daneben (360 + 10 Abstand wie zwischen den Kacheln)
+        dockWas = true; wrap.classList.add('dock', 'wide'); wrap.style.zIndex = '5';
+        wrap.style.right = wrap.style.bottom = ''; wrap.style.left = Math.round(r.left) + 'px'; wrap.style.top = Math.round(r.top) + 'px';
+        wrap.style.setProperty('--dw', Math.max(380, Math.round(r.width - sw)) + 'px');
+        const mi = document.getElementById('missions'); const hh = Math.max(r.height, mi && mi.offsetParent ? mi.getBoundingClientRect().bottom - r.top : 0); // gleich hoch wie die Einsatzliste
+        wrap.style.setProperty('--dh', Math.max(300, Math.round(hh)) + 'px');
+      } catch (e) {}
+    };
+    ui.isDocked = () => dockWas;
+    setInterval(dockTick, 1000); window.addEventListener('resize', dockTick);
     window.addEventListener('resize', () => setTimeout(fitScreen, 300));
     window.addEventListener('orientationchange', () => setTimeout(fitScreen, 500));
     const $ = (s) => wrap.querySelector(s);
@@ -5416,7 +5447,7 @@ table.rep td:first-child,table.rep th:first-child{text-align:left;color:#cbd5e1}
     });
     window.addEventListener('mouseup', () => {
       if (!drag) return; drag = null;
-      if (dragMoved) { const r = wrap.getBoundingClientRect(); lsSet('lssbot_pos', { left: Math.round(r.left), top: Math.round(r.top) }); setTimeout(() => (dragMoved = false), 0); }
+      if (dragMoved) { const r = wrap.getBoundingClientRect(); if (!wrap.classList.contains('dock')) lsSet('lssbot_pos', { left: Math.round(r.left), top: Math.round(r.top) }); setTimeout(() => (dragMoved = false), 0); }
     });
 
     // Einstellungen
@@ -5445,7 +5476,7 @@ table.rep td:first-child,table.rep th:first-child{text-align:left;color:#cbd5e1}
     };
     const FD = {}; SECTIONS.forEach(([, fs]) => fs.forEach((fd) => { FD[fd[0]] = fd; }));
     const GROUPS = [
-      ['⭐ Wichtigste', ['profil', 'spielgebiet', 'alarmieren', 'verbandFR', 'verbandTeilen', 'nachtModus', 'kaufVorschau', 'engpassKauf', 'umziehen', 'testmodus']],
+      ['⭐ Wichtigste', ['profil', 'spielgebiet', 'alarmieren', 'einKlickAlarm', 'verbandFR', 'verbandTeilen', 'nachtModus', 'kaufVorschau', 'engpassKauf', 'umziehen', 'testmodus']],
       ['🚒 Alarmierung', ['nurKomplett', 'lukrativZuerst', 'maxEntfernungKm', 'nachladen', 'nachladenMaxKm', 'nefAb', 'rthAb', 'optionaleAb', 'abziehen', 'abziehenMin', 'swVorlaufS', 'swFrueh', 'swPufferMin', 'swMaxVorlaufMin', 'swFehltMeldung', 'transporte', 'khFachabteilung', 'gefangeneEntlassen', 'status6Zurueck', 'ignorierteFahrzeuge', 'ignorierteEinsatztypen', 'eigeneBegriffe']],
       ['🤝 Verband & Freigaben', ['bonusTage', 'bonusBis', 'teilenMinCredits', 'teilenNachMin', 'teilenEigeneFzg', 'teilenMaxProStd', 'teilenAuffuellenMin', 'teilenSW', 'swAdmin', 'swAnzeige', 'swRueckmeldung', 'verbandMinCredits', 'frMaxKm', 'frTypen', 'frAlleTypen', 'lueckenFueller', 'lueckeMax', 'verbandPumpen', 'lehrgangTeilen']],
       ['🛒 Einkauf & Ausbau', ['creditReserve', 'kaufMaxTag', 'kaufAutoBis', 'bauAutoBis', 'kaufMaxKm', 'engpassSchwelle', 'engpassResetStart', 'engpassAusbau', 'engpassNeubau', 'erweiterungenAktivieren', 'wacheAusbauen', 'ausbau', 'fahrzeugkauf', 'vorlagen', 'maxKaeufeProDurchlauf', 'ungenutztTage', 'umzugMax', 'anhaengerKoppeln']],
@@ -5879,6 +5910,79 @@ table.rep td:first-child,table.rep th:first-child{text-align:left;color:#cbd5e1}
   }
 
   (typeof unsafeWindow !== 'undefined' ? unsafeWindow : window).LSSBot = { start, stop, personalJetzt: async () => { if (!Object.keys(GD.vehicleTypes || {}).length) await refreshData(); Object.keys(staffSkip).forEach((k) => delete staffSkip[k]); const v = await getJSON('/api/vehicles'); const z = await assignStaff(v, true, 200); const a = await trainStaff(v, true); return { zugewiesen: z, inAusbildung: a }; }, settings: () => S, backupNow, exportSettings: settingsExport, set: (o) => { Object.assign(S, o); save(); rebuildTypeLimits(); syncFields(); updateUI(); }, _internals: { needTest: (txt) => { const r = splitMissing(txt); return { sp: r.sp, items: r.items.map(([n, c, h]) => { const k = captionToKey(c); return [n, c, !!h, k || '??', k ? (h ? Math.ceil(n / headCap(k)) : n) : 0]; }) }; }, unlockAnalysis, moveTick: (f) => moveTick(lastApiVehicles, f), renderAnalyse, ERTRAG, GAPS, VBENG, shareAllowed, engpassAusbau, ENG, ENGC, ENGPOS, ENGPTS, engHot, parseMissionPage, splitMissing, computeNeeds, select, captionToKey, GD, ENG, STAT, rbMissing, haversine, rbStatus, st, reserved } };
+
+
+  // ================================================================== Ein-Klick-Alarm: Alarm-Knopf in der Einsatzliste schickt direkt
+  let ocRoot = null, ocBusy = new Set();
+  function ocToast(html, kind, btns, ms) {
+    if (!ocRoot) {
+      const host = document.createElement('div'); host.id = 'lssbot-oneclick'; host.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:18px;z-index:100001;';
+      document.body.appendChild(host); ocRoot = host.attachShadow({ mode: 'open' });
+      ocRoot.innerHTML = `<style>.box{display:flex;flex-direction:column;gap:6px;align-items:center}
+        .t{min-width:320px;max-width:560px;font:13px/1.4 system-ui,sans-serif;color:#e8eef5;background:#16202b;border:1px solid #2a3a4c;border-left:5px solid #3b82f6;border-radius:10px;padding:9px 12px;box-shadow:0 8px 28px #000a}
+        .t.ok{border-left-color:#22c55e}.t.err{border-left-color:#ef4444}.t.warn{border-left-color:#f59e0b}
+        .t b{color:#fff}.bt{display:flex;gap:6px;margin-top:7px;flex-wrap:wrap}
+        button{font:12px system-ui;border:0;border-radius:6px;padding:4px 10px;cursor:pointer;background:#2f4a66;color:#fff}button.r{background:#c0392b}button.g{background:#3b4a5a}</style><div class="box"></div>`;
+    }
+    const box = ocRoot.querySelector('.box');
+    const t = document.createElement('div'); t.className = 't ' + (kind || ''); t.innerHTML = html;
+    if (btns && btns.length) { const b = document.createElement('div'); b.className = 'bt'; btns.forEach(([txt, cls, fn]) => { const x = document.createElement('button'); x.textContent = txt; if (cls) x.className = cls; x.onclick = () => { t.remove(); fn && fn(); }; b.appendChild(x); }); const c = document.createElement('button'); c.textContent = '✕'; c.className = 'g'; c.onclick = () => t.remove(); b.appendChild(c); t.appendChild(b); }
+    box.appendChild(t); while (box.children.length > 4) box.firstChild.remove();
+    if (ms !== 0) setTimeout(() => t.remove(), ms || (btns && btns.length ? 30000 : 7000));
+    return t;
+  }
+  const ocEsc = (v) => String(v == null ? '' : v).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
+  async function oneClickAlarm(mid, force) {
+    if (ocBusy.has(mid)) return; ocBusy.add(mid);
+    const wait = force ? null : ocToast('⏳ Prüfe Einsatz …', '', null, 0);
+    try {
+      if (!Object.keys(GD.missionTypes || {}).length || !GD.userId) await refreshData();
+      const missions = (await getJSON('/map/missions_json', true)).missions || [];
+      const m = missions.find((x) => x.id === mid) || { id: mid, caption: 'Einsatz' };
+      if (Date.now() - apiFetchedAt > 30000 || !lastApiVehicles.length) { lastApiVehicles = await getJSON('/api/vehicles'); apiFetchedAt = Date.now(); }
+      const inv = lastApiVehicles.filter((v) => v.target_type === 'mission' && v.target_id === mid && (v.fms_real === 3 || v.fms_real === 4)).map((v) => ({ id: v.id, type: v.vehicle_type, fms: v.fms_real }));
+      const page = parseMissionPage(await getText('/missions/' + mid, true));
+      if (!page.fields.length) { if (wait) wait.remove(); ocToast(`<b>${ocEsc(m.caption)}</b><br>Einsatz lässt sich nicht alarmieren (schon beendet?).`, 'err'); return; }
+      const { needs, water: w, foam: f, pump: pu } = computeNeeds(m, page, inv);
+      // Schlussfahrzeug-Regel: bei freigegebenen eigenen und bei fremden Verbandseinsätzen ELW/FüKw nicht mitschicken
+      const foreign = m.user_id && m.user_id !== GD.userId;
+      const noLead = isOpenShared(mid) || foreign;
+      if (noLead) CLOSE_KEYS.forEach((k) => delete needs[k]);
+      const selPage = noLead ? Object.assign({}, page, { vehicles: page.vehicles.filter((x) => !isLeadType(x.type)) }) : page;
+      if (!Object.keys(needs).length && w <= 0 && f <= 0 && pu <= 0) { if (wait) wait.remove(); ocToast(`<b>${ocEsc(m.caption)}</b><br>Es ist schon alles unterwegs oder vor Ort.`, 'ok'); return; }
+      let { chosen, missing } = select(selPage, needs, w, f, pu);
+      if (Object.keys(missing).length && await loadMoreVehicles(mid, page)) ({ chosen, missing } = select(noLead ? Object.assign({}, page, { vehicles: page.vehicles.filter((x) => !isLeadType(x.type)) }) : page, needs, w, f, pu));
+      if (wait) wait.remove();
+      const label = (ids2) => { const c = {}; ids2.forEach((id) => { const v = (page.vehicles || []).find((x) => x.id === id); const n = v ? tname(v.type) : '?'; c[n] = (c[n] || 0) + 1; }); return Object.entries(c).map(([n, k]) => k + '× ' + n).join(', '); };
+      const mtxt = missTxt(missing);
+      const nachf = !!page.missing && (inv.length > 0 || +m.vehicle_state > 0); // Nachforderung im laufenden Einsatz: schicken, was frei ist
+      const leadNote = noLead ? '<br><span style="color:#93a7bd">ELW/FüKw nicht mitgeschickt (Schlussfahrzeug erst nach der Endzeit).</span>' : '';
+      if (mtxt && !force && !(nachf && chosen.length)) {
+        const btns = [];
+        if (chosen.length) btns.push([`Trotzdem schicken (${chosen.length})`, 'r', () => oneClickAlarm(mid, true)]);
+        btns.push(['Fenster öffnen', '', () => { try { (UW.lightboxOpen || window.lightboxOpen)('/missions/' + mid); } catch (e) { window.open('/missions/' + mid, '_blank'); } }]);
+        ocToast(`<b>${ocEsc(m.caption)}</b> – <b style="color:#fca5a5">nicht komplett</b><br>Fehlt: ${ocEsc(mtxt)}${chosen.length ? '<br>Verfügbar wäre: ' + ocEsc(label(chosen)) : '<br>Gerade ist nichts Passendes frei.'}${leadNote}`, 'err', btns);
+        return;
+      }
+      if (!chosen.length) { ocToast(`<b>${ocEsc(m.caption)}</b><br>Gerade ist nichts Passendes frei${mtxt ? ' – fehlt: ' + ocEsc(mtxt) : ''}.`, 'err'); return; }
+      const ok = await alarm(m, page, chosen);
+      if (ok) {
+        chosen.forEach((id) => reserved.set(id, Date.now() + 180000));
+        recentlySent.set(mid, { t: Date.now(), vehicles: chosen.map((id) => ({ id, type: ((page.vehicles || []).find((x) => x.id === id) || {}).type })) });
+        log(`Ein-Klick-Alarm ${m.caption}: ${label(chosen)}${mtxt ? ' – fehlt noch ' + mtxt : ''}${S.testmodus ? ' (Test)' : ''}`, 'ok');
+        ocToast(`<b>${ocEsc(m.caption)}</b> – ${mtxt ? 'teilweise' : 'komplett'} alarmiert${S.testmodus ? ' (Testmodus: nichts geschickt)' : ''}<br>${ocEsc(label(chosen))}${mtxt ? '<br><span style="color:#fca5a5">Fehlt noch: ' + ocEsc(mtxt) + '</span>' : ''}${leadNote}`, mtxt ? 'warn' : 'ok');
+      } else ocToast(`<b>${ocEsc(m.caption)}</b><br>Alarmieren hat nicht geklappt – das Spiel hat abgelehnt.`, 'err');
+    } catch (e) { if (wait) wait.remove(); ocToast('Ein-Klick-Alarm: Fehler – ' + ocEsc(e.message), 'err'); }
+    finally { ocBusy.delete(mid); }
+  }
+  document.addEventListener('click', (e) => {
+    if (!S.einKlickAlarm || e.button !== 0 || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return;
+    const a = e.target && e.target.closest && e.target.closest('a.mission-alarm-button');
+    if (!a || !a.closest('#missions')) return;
+    const mid = +(((a.getAttribute('href') || '').match(/missions\/(\d+)/) || [])[1]); if (!mid) return;
+    e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation();
+    oneClickAlarm(mid, false);
+  }, true);
 
   buildUI();
   setInterval(() => { try { swHook(); swRender(); swOwners(); renderSwAdmin(); } catch (e) {} }, 5000); // Sprechwunsch-Anzeige läuft auch bei gestopptem Bot
