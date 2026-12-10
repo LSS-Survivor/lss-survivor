@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.0.9 – 10.12.2026
+
+- Angedockt (Karte aus mit „LSS Modern“): Bot- und Sprechwunsch-Fenster sitzen pixelgenau in der Kartenkachel und sehen aus wie die übrigen Fenster – gleiche Kopfzeile (46 px), Schrift, Farben, Reiter mit Unterstreichung, flache Knöpfe.
+
+## LSS Modern 1.2 – 10.12.2026 (neues Design-Skript, eigene Datei `lss-modern.user.js`)
+
+- Modernes, dunkles Design für die Spielseite – nur Optik, ändert nichts am Spiel. An/aus mit 🎨 oder Alt+D.
+- Einheitliches Raster: 10 px Abstand überall, beide Kachelreihen gleich hoch und bildschirmfüllend, kein seitliches Scrollen mehr.
+- Einsätze als Karten mit farbigem Streifen (rot/gelb/grün), blauer Alarm-Knopf, schmale Fortschrittsbalken.
+- Karte ausblendbar (🗺 oder Alt+K) – LSS-Survivor ab 3.0.8 setzt sein Fenster dann fest an ihre Stelle.
+
 ## 3.0.8 – 10.12.2026
 
 - Neu: Ein-Klick-Alarm (Einstellung „Ein-Klick-Alarm“, standardmäßig aus). Der „Alarm“-Knopf in der Einsatzliste schickt sofort alles Nötige. Geht es nicht komplett, kommt eine Meldung mit dem, was fehlt, und den Knöpfen „Trotzdem schicken“ und „Fenster öffnen“. Bei einer Nachforderung im laufenden Einsatz wird das Verfügbare direkt geschickt. Bei freigegebenen und fremden Verbandseinsätzen kein ELW/FüKw vor der Endzeit. Umschalt+Klick öffnet das Einsatzfenster wie gewohnt.
