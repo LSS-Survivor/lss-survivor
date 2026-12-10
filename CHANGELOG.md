@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.8 – 10.12.2026
+
+- Neu: Ein-Klick-Alarm (Einstellung „Ein-Klick-Alarm“, standardmäßig aus). Der „Alarm“-Knopf in der Einsatzliste schickt sofort alles Nötige. Geht es nicht komplett, kommt eine Meldung mit dem, was fehlt, und den Knöpfen „Trotzdem schicken“ und „Fenster öffnen“. Bei einer Nachforderung im laufenden Einsatz wird das Verfügbare direkt geschickt. Bei freigegebenen und fremden Verbandseinsätzen kein ELW/FüKw vor der Endzeit. Umschalt+Klick öffnet das Einsatzfenster wie gewohnt.
+- Neu: Andocken. Blendet das Design-Skript „LSS Modern“ die Karte aus, sitzen das Bot-Fenster und das Sprechwunsch-Fenster fest als Kacheln an ihrer Stelle.
+- Behoben: „3 Wasserwerfer“ wurde als „3 Liter Wasser“ gelesen – fehlende Wasserwerfer wurden deshalb nie nachgeschickt.
+
 ## 3.0.7 – 10.12.2026
 
 - Engpass vor Realbau: Offene Kauf-/Ausbau-Vorschläge bis 300.000 Cr (zusammen höchstens 1 Mio.) hält der Realbau zusätzlich zur Reserve zurück.
