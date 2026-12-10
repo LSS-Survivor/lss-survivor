@@ -56,6 +56,14 @@ Alarmierung, Verbandseinsätze, Sicherheitswachen, Ausbildung, Einkauf und sogar
 
 Updates kommen automatisch über Tampermonkey.
 
+### 🎨 Optional: LSS Modern (Design)
+
+Ein zweites, kleines Skript, das die Spielseite modern und aufgeräumt aussehen lässt – nur Optik, es ändert nichts am Spiel:
+einheitliches Raster ohne abgeschnittene Ränder, Einsätze als Karten mit Farbstreifen, ruhige dunkle Farben.
+Die Karte lässt sich ausblenden – dann sitzt das LSS-Survivor-Fenster fest an ihrer Stelle.
+
+Klicke hier: [**LSS Modern installieren**](https://raw.githubusercontent.com/LSS-Survivor/lss-survivor/main/lss-modern.user.js) · Design an/aus: 🎨 oder Alt+D · Karte an/aus: 🗺 oder Alt+K
+
 ---
 
 ## ⚙️ Erster Start
