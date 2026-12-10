@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         LSS-Survivor
 // @namespace    lss-survivor
-// @version      3.0.8
+// @version      3.0.9
 // @description  Zusatzskript für leitstellenspiel.de: Alarmierung, Verband-First-Responder, Sprechwünsche, Belohnungen, Einkauf und Realbau (echte Wachen aus OpenStreetMap)
 // @author       LSS-Survivor
 // @homepageURL  https://github.com/LSS-Survivor/lss-survivor
@@ -3171,7 +3171,7 @@
   const SECRET_RX = /^(pushTelegramToken|pushTelegramChat|pushDiscord|pushNtfy|pushPushover.*)$|token|webhook|secret|passw|apikey/i;
   async function diagnose() {
     const L = [];
-    const ver = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.8';
+    const ver = (typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.9';
     const P2 = (n) => String(n).padStart(2, '0');
     const now = new Date();
     L.push(`LSS-Survivor Diagnose · v${ver} · ${now.toLocaleString('de-DE')}`);
@@ -4020,8 +4020,8 @@
       const mo = document.getElementById('map');
       if (ui.isDocked && ui.isDocked() && mo) { // angedockt: rechter Teil der Kartenkachel, gleiche Höhe wie die anderen Kacheln
         const r = mo.getBoundingClientRect();
-        host.style.left = Math.round(r.right - 360) + 'px'; host.style.top = Math.round(r.top) + 'px'; host.style.zIndex = '5';
-        const mi = document.getElementById('missions'); swDockH = Math.round(Math.max(r.height, mi && mi.offsetParent ? mi.getBoundingClientRect().bottom - r.top : 0));
+        host.style.left = (r.right - 360) + 'px'; host.style.top = r.top + 'px'; host.style.zIndex = '5';
+        swDockH = r.height;
       } else {
         const r = ui.wrap.getBoundingClientRect(); const W = 360;
         const left = r.right + 8 + W < innerWidth ? r.right + 8 : Math.max(8, r.left - W - 8);
@@ -4040,8 +4040,11 @@
     swRoot.innerHTML = `<style>
       .w{width:360px;font:12px/1.35 system-ui,sans-serif;color:#e8eef5;background:#16202b;border:1px solid #2f6db5;border-radius:8px;box-shadow:0 4px 18px #0008;overflow:hidden}
       .hd{display:flex;align-items:center;gap:6px;padding:6px 8px;background:#1d2a38;cursor:pointer;font-weight:600}
-      .w.dk{box-sizing:border-box;height:${swDockH}px;display:flex;flex-direction:column;background:#151f2b;border-color:#2a3b50;border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.45)}
-      .w.dk .hd{background:#1b2838;border-bottom:1px solid #2a3b50;padding:10px 12px;font-size:13px;cursor:default}.w.dk .bd{flex:1;max-height:none}
+      .w.dk{box-sizing:border-box;height:${swDockH}px;display:flex;flex-direction:column;background:#151f2b;border-color:#2a3b50;border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.45);font:13px/1.45 Inter,"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;color:#e6edf5}
+      .w.dk .hd{flex:none;height:46px;box-sizing:border-box;background:#1b2838;border-bottom:1px solid #2a3b50;padding:0 15px;font-size:13px;font-weight:600;letter-spacing:.2px;cursor:default}
+      .w.dk .bd{flex:1;min-height:0;max-height:none;padding:4px 15px}.w.dk .it{padding:8px 0;border-bottom-color:#ffffff10}.w.dk .ft{flex:none;padding:8px 15px;border-top-color:#2a3b50}
+      .w.dk button{border-radius:6px;background:#223246;border:1px solid #2a3b50;padding:3px 9px}.w.dk button.r{background:#b91c1c;border-color:#b91c1c}
+      .w.dk .bd::-webkit-scrollbar{width:8px}.w.dk .bd::-webkit-scrollbar-thumb{background:#2f4257;border-radius:8px}.w.dk .bd{scrollbar-width:thin;scrollbar-color:#2f4257 transparent}
       .n{background:${open.length ? '#2f6db5' : '#2e7d32'};border-radius:9px;padding:0 7px;font-size:11px}.sp{flex:1}
       .bd{max-height:${swMaxH};overflow:auto;padding:6px 8px}.it{border-bottom:1px solid #2a3a4c;padding:5px 0}
       .it b{color:#fff}.c{color:#9fb3c8}.bt{display:flex;gap:5px;margin-top:4px;flex-wrap:wrap;align-items:center}
@@ -5143,7 +5146,25 @@
 
   const CSS = `
 :host{all:initial}
-.dock .panel{width:var(--dw)!important;height:var(--dh);box-sizing:border-box;overflow:auto;border-radius:10px;backdrop-filter:none;-webkit-backdrop-filter:none;background:#151f2b;border:1px solid #2a3b50;box-shadow:0 4px 18px rgba(0,0,0,.45)}.dock .head{position:sticky;top:0;z-index:3;background:#1b2838;border-bottom:1px solid #2a3b50}.dock .tabs{background:#151f2b}.dock .log{height:calc(var(--dh) - 240px)}.dock .set,.dock .report,.dock .bau{max-height:calc(var(--dh) - 200px)}.dock .wide-btn{display:none}.dock.collapsed .panel{display:block!important}.dock.collapsed .mini{display:none!important}
+.dock{font:13px/1.45 Inter,"Segoe UI",system-ui,-apple-system,Roboto,Helvetica,Arial,sans-serif;color:#e6edf5}
+.dock .panel{width:var(--dw)!important;height:var(--dh);box-sizing:border-box;overflow:auto;border-radius:10px;backdrop-filter:none;-webkit-backdrop-filter:none;background:#151f2b;border:1px solid #2a3b50;box-shadow:0 4px 18px rgba(0,0,0,.45);scrollbar-width:thin;scrollbar-color:#2f4257 transparent}
+.dock .panel::-webkit-scrollbar{width:8px}.dock .panel::-webkit-scrollbar-thumb{background:#2f4257;border-radius:8px}
+.dock .head{position:sticky;top:0;z-index:3;height:46px;box-sizing:border-box;padding:0 15px;gap:8px;cursor:default;background:#1b2838;border-bottom:1px solid #2a3b50}
+.dock .logo{width:20px;height:20px;border-radius:5px;font-size:11px;box-shadow:none}
+.dock .title{font-size:13px;font-weight:600;letter-spacing:.2px;display:flex;align-items:baseline;gap:8px}.dock .title small{display:inline;font-size:11.5px;color:#93a7bd}
+.dock .pill{font-size:10.5px;padding:2px 8px;border-radius:5px}.dock .min,.dock .wide-btn{display:none}
+.dock .tabs{position:sticky;top:46px;z-index:2;gap:0;padding:0 10px;background:#151f2b;border-bottom:1px solid #2a3b50}
+.dock .tab{flex:none;padding:10px 12px 9px;border-radius:0;font:600 12.5px inherit;font-family:inherit;color:#93a7bd;background:transparent;border-bottom:2px solid transparent;margin-bottom:-1px}
+.dock .tab:hover{background:transparent;color:#e6edf5}.dock .tab.on{background:transparent;color:#fff;border-bottom-color:#3b82f6}
+.dock .body{padding:10px 15px 12px}
+.dock .btn{border-radius:6px;padding:8px 14px;font-weight:600;box-shadow:none!important;transform:none!important}
+.dock .btn.go{background:#15803d}.dock .btn.stop{background:#b91c1c}
+.dock .btn.ghost{background:#223246;border:1px solid #2a3b50;color:#e6edf5;padding:7px 12px}.dock .btn.ghost:hover{background:#2b4058}.dock .btn.ghost.on{background:#1d4ed8;border-color:#1d4ed8;color:#fff}
+.dock .kpi,.dock .tile{background:#1b2838;border:1px solid #2a3b50;border-radius:8px}.dock .tile{border-left-width:3px}
+.dock .tile.green{border-left-color:#22c55e}.dock .tile.yellow{border-left-color:#f59e0b}.dock .tile.red{border-left-color:#ef4444}
+.dock input,.dock select,.dock textarea{background:#0d141c!important;border:1px solid #2a3b50!important;border-radius:7px!important;color:#e6edf5!important}
+.dock .log{height:calc(var(--dh) - 190px)}.dock .set,.dock .report,.dock .bau{max-height:calc(var(--dh) - 170px)}
+.dock.collapsed .panel{display:block!important}.dock.collapsed .mini{display:none!important}
 .wide .panel{width:760px}.wide .set{max-height:68vh}.wide .log{height:62vh}.wide .report,.wide .bau{max-height:68vh}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
 .wide .tiles{grid-template-columns:repeat(4,1fr)}
@@ -5310,7 +5331,7 @@ table.rep td:first-child,table.rep th:first-child{text-align:left;color:#cbd5e1}
     place(pos);
     wrap.innerHTML = `
 <div class="panel">
-  <div class="head"><div class="logo">🚒</div><div class="title">LSS-Survivor <span class="ver" style="font-size:10px;font-weight:400;opacity:.6">v${(typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.8'}</span><small class="sub">bereit</small></div><span class="pill test">TEST</span><button class="icon wide-btn" title="Breit / schmal (Alt+Shift+W)">↔</button><button class="icon min" title="Minimieren">–</button></div>
+  <div class="head"><div class="logo">🚒</div><div class="title">LSS-Survivor <span class="ver" style="font-size:10px;font-weight:400;opacity:.6">v${(typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.9'}</span><small class="sub">bereit</small></div><span class="pill test">TEST</span><button class="icon wide-btn" title="Breit / schmal (Alt+Shift+W)">↔</button><button class="icon min" title="Minimieren">–</button></div>
   <div class="tabs"><button class="tab on" data-t="ov">Übersicht</button><button class="tab" data-t="eins">Einsätze</button><button class="tab" data-t="alm">Alarmiert</button><button class="tab" data-t="pers">Personal</button><button class="tab" data-t="kauf">Einkauf</button><button class="tab" data-t="ana">Analyse</button><button class="tab" data-t="log">Protokoll</button><button class="tab" data-t="set">⚙︎</button></div>
   <div class="body">
     <div class="pane" data-p="ov">
@@ -5353,7 +5374,7 @@ table.rep td:first-child,table.rep th:first-child{text-align:left;color:#cbd5e1}
     </div></div>
   </div>
 </div>
-<div class="mini"><div class="logo">🚒</div><span class="mini-txt">LSS-Survivor <span style="font-size:9px;opacity:.6">v${(typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.8'}</span></span><span class="dot"></span></div>`;
+<div class="mini"><div class="logo">🚒</div><span class="mini-txt">LSS-Survivor <span style="font-size:9px;opacity:.6">v${(typeof GM_info !== 'undefined' && GM_info.script && GM_info.script.version) || '3.0.9'}</span></span><span class="dot"></span></div>`;
     root.appendChild(wrap);
     // Fenster nie außerhalb des Bildschirms (Touch-Verschieben, Drehen, kleineres Display)
     const fitScreen = () => { try { const r = wrap.getBoundingClientRect(); const W = window.innerWidth, H = window.innerHeight; if (!r.width || r.right < 60 || r.bottom < 40 || r.left > W - 60 || r.top > H - 40) { const d = { right: 18, bottom: 18 }; place(d); lsSet('lssbot_pos', d); } } catch (e) {} };
@@ -5367,10 +5388,10 @@ table.rep td:first-child,table.rep th:first-child{text-align:left;color:#cbd5e1}
         if (!on) { if (dockWas) { dockWas = false; wrap.classList.remove('dock'); wrap.style.zIndex = ''; wrap.classList.toggle('wide', !!lsGet('lssbot_wide', false)); place(lsGet('lssbot_pos', { right: 18, bottom: 18 })); fitScreen(); } return; }
         const r = mo.getBoundingClientRect(); const sw = S.swAdmin ? 370 : 0; // Sprechwunsch-Fenster rechts daneben (360 + 10 Abstand wie zwischen den Kacheln)
         dockWas = true; wrap.classList.add('dock', 'wide'); wrap.style.zIndex = '5';
-        wrap.style.right = wrap.style.bottom = ''; wrap.style.left = Math.round(r.left) + 'px'; wrap.style.top = Math.round(r.top) + 'px';
-        wrap.style.setProperty('--dw', Math.max(380, Math.round(r.width - sw)) + 'px');
-        const mi = document.getElementById('missions'); const hh = Math.max(r.height, mi && mi.offsetParent ? mi.getBoundingClientRect().bottom - r.top : 0); // gleich hoch wie die Einsatzliste
-        wrap.style.setProperty('--dh', Math.max(300, Math.round(hh)) + 'px');
+        // exakt auf die Kachel (Bruchteile von Pixeln nicht runden, sonst sitzt es 0,3 px versetzt)
+        wrap.style.right = wrap.style.bottom = ''; wrap.style.left = r.left + 'px'; wrap.style.top = r.top + 'px';
+        wrap.style.setProperty('--dw', Math.max(380, r.width - sw) + 'px');
+        wrap.style.setProperty('--dh', Math.max(300, r.height) + 'px');
       } catch (e) {}
     };
     ui.isDocked = () => dockWas;
